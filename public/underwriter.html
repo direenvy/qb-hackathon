@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header><h1>Underwriter · Referral queue</h1><a href="/">← Customer view</a></header>
+<header><a class="brand" href="/">☕ café cover</a><nav><a href="/">Customer view</a></nav></header>
 <main id="queue"><p class="muted">Loading…</p></main>
 <script src="/common.js"></script>
 <script>
@@ -14,7 +14,7 @@ const queue = document.getElementById("queue");
 
 function card(app) {
   const pending = app.status === "referred";
-  const rules = `<div class="notice"><strong>Triggered rule${app.rules.length > 1 ? "s" : ""}:</strong><ul>${app.rules.map((r) => `<li><code>${r.code}</code> ${esc(r.reason)}</li>`).join("")}</ul></div>`;
+  const rules = `<div class="notice warn"><strong>Triggered rule${app.rules.length > 1 ? "s" : ""}:</strong><ul>${app.rules.map((r) => `<li><code>${r.code}</code> ${esc(r.reason)}</li>`).join("")}</ul></div>`;
   const decided = app.decision ? `<p><strong>Decision:</strong> ${app.decision.action}${app.decision.premium ? " at " + money(app.decision.premium) : ""}<br><span class="muted">Note:</span> ${esc(app.decision.note)}</p>` : "";
   const form = pending ? `<form data-id="${app.id}">
       <label>Premium (USD / year) <input name="premium" type="number" min="1" step="1" value="${app.suggestedPremium}"></label>
@@ -36,8 +36,8 @@ async function load() {
   const apps = await api("GET", "/api/referrals");
   const open = apps.filter((a) => a.status === "referred");
   const done = apps.filter((a) => a.status !== "referred").reverse();
-  queue.innerHTML = `<h2>Awaiting review (${open.length})</h2>` + (open.map(card).join("") || `<p class="muted">Queue is empty.</p>`)
-    + (done.length ? `<h2>Decided</h2>` + done.map(card).join("") : "");
+  queue.innerHTML = `<h1 class="display">Referral queue</h1><h2 class="section-title">Awaiting review (${open.length})</h2>` + (open.map(card).join("") || `<p class="muted">Queue is empty.</p>`)
+    + (done.length ? `<h2 class="section-title">Decided</h2>` + done.map(card).join("") : "");
   queue.querySelectorAll("form").forEach((f) => f.addEventListener("submit", async (e) => {
     e.preventDefault();
     const action = e.submitter.value, fd = new FormData(f);

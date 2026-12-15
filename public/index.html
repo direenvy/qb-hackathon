@@ -6,10 +6,14 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header><h1>☕ Café Cover</h1><a href="/underwriter">Underwriter view →</a></header>
+<header><a class="brand" href="/">☕ café cover</a><nav><a href="/underwriter">Underwriters</a><a class="cta" href="#formCard">Get a quote</a></nav></header>
 <main>
+  <section class="hero">
+    <h1 class="display">Cover your café in a minute</h1>
+    <p class="lead">Answer four questions and get an instant demo price. If your café needs a closer look, an underwriter reviews it. We never guess.</p>
+  </section>
   <section class="card" id="formCard">
-    <h2>Get an instant demo quote</h2>
+    <h2>Your café</h2>
     <form id="quoteForm">
       <label>Building type
         <select name="buildingType" required>
@@ -56,10 +60,10 @@ function render(app) {
   const head = `<div class="row" style="justify-content:space-between"><h2>Application ${app.id}</h2><span class="pill s-${app.status}">${app.status}</span></div>`;
   let body = "";
   if (app.status === "quoted") {
-    body = `<p class="price">${money(app.premium)} <span class="muted">/ year</span></p>
+    body = `<p class="eyebrow">Your annual premium</p><p class="price">${money(app.premium)} <span class="muted">/ year</span></p>
       <div class="row"><button id="buy">Buy (simulated)</button><span class="muted">No payment is taken.</span></div>`;
   } else if (app.status === "referred") {
-    body = `<div class="notice"><strong>We can't price this instantly.</strong> An underwriter needs to review it because:
+    body = `<div class="notice warn"><strong>We can't price this instantly.</strong> An underwriter needs to review it because:
       <ul>${app.rules.map((r) => `<li>${esc(r.reason)}</li>`).join("")}</ul>
       Come back with ID <strong>${app.id}</strong> to see the decision.</div>
       <div class="row" style="margin-top:12px"><button disabled title="Buy is disabled while under review">Buy</button><button class="secondary" id="refresh">Check for decision</button></div>`;
@@ -67,11 +71,11 @@ function render(app) {
     const d = app.decision;
     body = `<div class="notice"><strong>Underwriter decision:</strong> ${d.action === "accept" ? "accepted" : "offered a revised price"}.<br>
       <span class="muted">Note:</span> ${esc(d.note)}</div>
-      <p class="price">${money(app.premium)} <span class="muted">/ year</span></p>
+      <p class="eyebrow">Your annual premium</p><p class="price">${money(app.premium)} <span class="muted">/ year</span></p>
       <label class="row" style="font-weight:400"><input type="checkbox" id="acceptOffer"> I accept the underwriter's price of ${money(app.premium)}</label>
       <div class="row" style="margin-top:8px"><button id="buy" disabled>Buy (simulated)</button></div>`;
   } else if (app.status === "declined") {
-    body = `<div class="notice"><strong>Declined by underwriter.</strong><br><span class="muted">Reason:</span> ${esc(app.decision.note)}</div>`;
+    body = `<div class="notice bad"><strong>Declined by underwriter.</strong><br><span class="muted">Reason:</span> ${esc(app.decision.note)}</div>`;
   } else if (app.status === "purchased") {
     body = `<p><strong>Purchase recorded</strong> (simulation, no money moved).</p>
       <dl><dt>Reference</dt><dd>${app.purchase.reference}</dd><dt>Premium</dt><dd>${money(app.purchase.premium)} / year</dd></dl>`;
