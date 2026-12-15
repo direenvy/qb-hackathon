@@ -1,20 +1,85 @@
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import CustomerView from "./CustomerView.jsx";
 import LandingView from "./LandingView.jsx";
 import UnderwriterView from "./UnderwriterView.jsx";
+import { lastQuote } from "./recent.js";
+import rulebook from "./rulebook_cases.json";
+
+const example = rulebook.cases.find((item) => item.id === "concrete-fryer-3-staff");
+
+function currentView() {
+  const id = new URLSearchParams(location.search).get("id");
+  if (id && /^\d+$/.test(id)) return { tab: "customer", id };
+  switch (location.hash) {
+    case "#referrals": return { tab: "underwriter" };
+    case "#formCard": return { tab: "customer" };
+    case "#example": return { tab: "customer", example };
+    default: return { tab: "landing", lookup: location.hash === "#reopen" };
+  }
+}
+
+// Update a submitted quote's permalink without remounting the form.
+function quoteChanged(id) {
+  history.replaceState(null, "", id ? `/?id=${id}` : "/#formCard");
+}
 
 export default function App() {
-  // The landing page is the front door. "open" carries a quote number from
-  // the landing page's reopen box through to the customer view.
-  const [tab, setTab] = useState("landing");
-  const [open, setOpen] = useState(null);
+  const [view, setView] = useState(currentView);
+  const main = useRef(null);
+  const { tab } = view;
 
-  const go = (next, quoteId = null) => { setOpen(quoteId); setTab(next); };
+  useEffect(() => {
+    const sync = () => setView(currentView());
+    window.addEventListener("popstate", sync);
+    window.addEventListener("hashchange", sync);
+    return () => {
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener("hashchange", sync);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (tab !== "landing") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      main.current.focus({ preventScroll: true });
+    }
+  }, [tab]);
+
+  function go(next) {
+    if (next === tab) return;
+    // Returning from the underwriter tab resumes the last quote. The home
+    // page's Get your quote link always opens a fresh questionnaire.
+    const saved = next === "customer" && lastQuote();
+    const target = {
+      landing: "/",
+      customer: saved ? `/?id=${saved}` : "/#formCard",
+      underwriter: "/#referrals",
+    };
+    history.pushState(null, "", target[next]);
+    setView(currentView());
+    if (next === "landing") window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  if (tab === "landing") {
+    return (
+      <LandingView
+        lookup={view.lookup}
+        onClose={() => {
+          history.replaceState(null, "", "/");
+          setView(currentView());
+        }}
+        onOpen={(quote) => {
+          quoteChanged(quote.id);
+          setView({ tab: "customer", quote });
+        }}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen">
       <header className="border-b border-[#dde0db] bg-paper">
-        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-6">
+        <div className="mx-auto flex min-h-16 max-w-[1200px] flex-wrap items-center justify-between gap-2 px-6 py-2">
           <button
             className="flex items-center gap-3"
             onClick={() => go("landing")}
@@ -24,7 +89,6 @@ export default function App() {
             <span className="tag bg-linen-mist text-forest-ink">Demo</span>
           </button>
 
-          {/* Segmented pill: one active state, filled lime. */}
           <nav className="pill flex bg-[#eef0ec] p-1">
             {[
               ["customer", "Get a quote"],
@@ -44,15 +108,16 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1200px] px-6 py-12">
-        {tab === "landing" && (
-          <LandingView
-            onStart={() => go("customer")}
-            onOpen={(id) => go("customer", id)}
-            onUnderwriter={() => go("underwriter")}
+      <main ref={main} tabIndex={-1} className="mx-auto max-w-[1200px] px-6 py-12 focus:outline-none">
+        {tab === "customer" && (
+          <CustomerView
+            key={view.id ?? view.quote?.id ?? view.example?.id ?? "customer"}
+            openQuoteId={view.id}
+            initialQuote={view.quote}
+            initialExample={view.example}
+            onQuoteChange={quoteChanged}
           />
         )}
-        {tab === "customer" && <CustomerView openQuoteId={open} />}
         {tab === "underwriter" && <UnderwriterView />}
       </main>
 

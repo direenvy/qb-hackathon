@@ -26,6 +26,7 @@ async function call(path, options = {}) {
       : Array.isArray(d) ? d.map((e) => e.msg).join("; ")
       : res.statusText;
     const error = new Error(message);
+    error.status = res.status;
     error.allowedActions = d?.allowedActions;
     throw error;
   }
