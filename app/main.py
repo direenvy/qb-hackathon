@@ -1,20 +1,23 @@
-"""The API, and the page that uses it.
+"""The API for Quote & Buy.
 
-Five endpoints, which is the whole slice:
+    POST /api/quotes             answers in, a price or a referral out
+    GET  /api/quotes/{id}        one quote with its full history
+    GET  /api/quotes             the queue, filterable by status
+    POST /api/quotes/{id}/decide the underwriter accepts, declines or counters
+    POST /api/quotes/{id}/buy    the customer buys - SIMULATED, no money moves
 
-    POST /api/items             something arrives
-    POST /api/items/{id}/triage the model classifies it and drafts a reply
-    POST /api/items/{id}/decide a human approves or rejects that draft
-    GET  /api/items             the queue
-    GET  /api/items/{id}        one item, with its full event history
+Two rules run through all of it:
 
-Deliberately NOT here: authentication, a job queue, websockets, an LLM call in
-the request path you cannot see. Add them if the problem on the day needs them;
-do not carry them in just in case.
+- The server decides what may happen next and says so in `allowedActions`.
+  The interface renders those buttons; it does not keep its own copy of the
+  lifecycle. Curl the API directly and you still get a 409.
+- Nothing is bought without a valid offer on the row. Hiding a button is not
+  a rule.
 """
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -25,11 +28,13 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import db, llm
+from . import db, pricing
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
-TERMINAL_STATUSES = {"APPROVED", "REJECTED"}
+# A quote may be bought only from one of these.
+BUYABLE = {"QUOTED", "OFFERED"}
+TERMINAL = {"BOUND", "DECLINED"}
 
 
 @asynccontextmanager
@@ -38,18 +43,16 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Triage pilot", lifespan=lifespan)
+app = FastAPI(title="Café Cover - Quote & Buy", lifespan=lifespan)
 
-# The React dev server runs on a different port, so every fetch from it is a
-# cross-origin request and the browser blocks it unless we say otherwise. This
-# costs teams half an hour to diagnose, because the failure shows up as a CORS
-# message in the console and a generic "failed to fetch" in the interface.
-# Dev ports only - a deployed build would serve the page from this app.
+# The React dev server is a different origin, so the browser blocks every fetch
+# unless we say otherwise. Costs teams half an hour because it surfaces as an
+# opaque "failed to fetch". Dev ports only.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:5173", "http://127.0.0.1:5173",   # Vite
-        "http://localhost:3000", "http://127.0.0.1:3000",   # Next.js / CRA
+        "http://localhost:5173", "http://127.0.0.1:5173",
+        "http://localhost:3000", "http://127.0.0.1:3000",
     ],
     allow_methods=["*"],
     allow_headers=["*"],
@@ -58,172 +61,215 @@ app.add_middleware(
 
 # --- request bodies -------------------------------------------------------
 
-class NewItem(BaseModel):
-    body: str = Field(min_length=1)
-    source: str = "manual"
+class Answers(BaseModel):
+    building_type: str
+    staff_count: int = Field(ge=0)
+    has_fryer: bool = False
+    annual_revenue: float = Field(ge=0)
 
 
 class Decision(BaseModel):
-    approve: bool
-    actor: str = "team-lead"
-    # Lets the reviewer edit the draft before approving it, which is what a
-    # real approver does. Absent means "send the draft as written".
-    final_text: str | None = None
+    action: str                      # accept | decline | counter
+    price: float | None = None       # required for counter
+    note: str = Field(min_length=1)  # always required: the customer sees it
+    actor: str = "underwriter"
 
 
 # --- helpers --------------------------------------------------------------
 
-def _row_to_item(row: sqlite3.Row) -> dict:
-    item = dict(row)
-    item["allowedActions"] = _allowed_actions(item["status"])
-    return item
-
-
 def _allowed_actions(status: str) -> list[str]:
-    """The server says what may happen next; the page renders those buttons and
-    does not re-implement the rule. One definition of the lifecycle."""
-    if status == "NEW":
-        return ["triage"]
-    if status == "DRAFTED":
-        return ["decide", "triage"]  # re-triage is allowed: drafts can be bad
+    if status == "REFERRED":
+        return ["decide"]
+    if status in BUYABLE:
+        return ["buy"]
     return []
 
 
-def _load(conn: sqlite3.Connection, item_id: int) -> sqlite3.Row:
-    row = conn.execute("select * from item where id = ?", (item_id,)).fetchone()
+def _row(row: sqlite3.Row) -> dict:
+    q = dict(row)
+    q["has_fryer"] = bool(q["has_fryer"])
+    q["factors"] = json.loads(q["factors"]) if q["factors"] else []
+    q["referral_reasons"] = (
+        json.loads(q["referral_reasons"]) if q["referral_reasons"] else []
+    )
+    # What the customer actually pays: the underwriter's price wins if there is
+    # one. Computed here so neither interface has to know the precedence.
+    q["payable_price"] = q["final_price"] if q["final_price"] is not None else q["quoted_price"]
+    q["allowedActions"] = _allowed_actions(q["status"])
+    return q
+
+
+def _load(conn: sqlite3.Connection, quote_id: int) -> sqlite3.Row:
+    row = conn.execute("select * from quote where id = ?", (quote_id,)).fetchone()
     if row is None:
-        raise HTTPException(status_code=404, detail="No such item")
+        raise HTTPException(status_code=404, detail="No such quote")
     return row
+
+
+def _conflict(status: str, message: str) -> HTTPException:
+    """409, with what you *can* do - so a second tab can recover instead of
+    just showing an error."""
+    return HTTPException(
+        status_code=409,
+        detail={"message": message, "allowedActions": _allowed_actions(status)},
+    )
 
 
 # --- endpoints ------------------------------------------------------------
 
-@app.post("/api/items", status_code=201)
-def create_item(payload: NewItem) -> dict:
+@app.post("/api/quotes", status_code=201)
+def create_quote(answers: Answers) -> dict:
+    try:
+        result = pricing.assess(answers.model_dump())
+    except pricing.InvalidAnswers as exc:
+        # The rules refused it. That is a bad request, not a server fault.
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    status = "QUOTED" if result.outcome == "QUOTE" else "REFERRED"
+
     with db.session() as conn:
         cur = conn.execute(
-            "insert into item (received_at, source, body, status)"
-            " values (?, ?, ?, 'NEW')",
-            (db.now(), payload.source, payload.body),
+            "insert into quote (created_at, building_type, staff_count,"
+            " has_fryer, annual_revenue, status, rule_version, quoted_price,"
+            " factors, referral_reasons)"
+            " values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                db.now(), answers.building_type, answers.staff_count,
+                int(answers.has_fryer), answers.annual_revenue, status,
+                result.rule_version, result.price,
+                json.dumps([f.__dict__ for f in result.factors]),
+                json.dumps(result.referral_reasons) if result.referral_reasons else None,
+            ),
         )
-        item_id = int(cur.lastrowid)
-        db.record_event(conn, item_id, "RECEIVED", payload.source)
-        return _row_to_item(_load(conn, item_id))
+        quote_id = int(cur.lastrowid)
+        db.record_event(
+            conn, quote_id, status, f"rules:{result.rule_version}",
+            f"RM{result.price:,.2f}" if result.price is not None
+            else "; ".join(result.referral_reasons),
+        )
+        return _row(_load(conn, quote_id))
 
 
-@app.post("/api/items/{item_id}/triage")
-def triage_item(item_id: int) -> dict:
+@app.post("/api/quotes/{quote_id}/decide")
+def decide(quote_id: int, payload: Decision) -> dict:
+    action = payload.action.strip().lower()
+    if action not in ("accept", "decline", "counter"):
+        raise HTTPException(status_code=422, detail="action must be accept, decline or counter")
+    if action == "counter" and (payload.price is None or payload.price <= 0):
+        raise HTTPException(status_code=422, detail="a counter needs a price above zero")
+
     with db.session() as conn:
-        row = _load(conn, item_id)
-        if row["status"] in TERMINAL_STATUSES:
-            raise HTTPException(
-                status_code=409,
-                detail={
-                    "message": f"Item is already {row['status']}",
-                    "allowedActions": _allowed_actions(row["status"]),
-                },
+        row = _load(conn, quote_id)
+        if row["status"] != "REFERRED":
+            raise _conflict(
+                row["status"],
+                f"Only a referred quote can be decided, and this one is {row['status']}",
             )
 
-        result = llm.classify_and_draft(row["body"])
+        if action == "decline":
+            status, final_price = "DECLINED", None
+        else:
+            # Accept confirms the referred case at a price the underwriter sets;
+            # counter is the same move with a different number. Either way the
+            # customer must still choose to buy.
+            status, final_price = "OFFERED", payload.price
 
-        conn.execute(
-            "update item set status = 'DRAFTED', category = ?, confidence = ?,"
-            " draft = ?, reasoning = ?, model = ? where id = ?",
-            (result.category, result.confidence, result.draft,
-             result.reasoning, result.model, item_id),
-        )
-        db.record_event(
-            conn, item_id, "TRIAGED", f"model:{result.model}",
-            f"{result.category} ({result.confidence:.2f})",
-        )
-        return _row_to_item(_load(conn, item_id))
-
-
-@app.post("/api/items/{item_id}/decide")
-def decide_item(item_id: int, payload: Decision) -> dict:
-    with db.session() as conn:
-        row = _load(conn, item_id)
-        if row["status"] != "DRAFTED":
+        if action == "accept" and final_price is None:
             raise HTTPException(
-                status_code=409,
-                detail={
-                    "message": "Only a drafted item can be decided, and this "
-                               f"one is {row['status']}",
-                    "allowedActions": _allowed_actions(row["status"]),
-                },
+                status_code=422,
+                detail="accepting a referred quote needs the price to offer",
             )
 
-        status = "APPROVED" if payload.approve else "REJECTED"
-        final_text = payload.final_text if payload.approve else None
-        if payload.approve and not final_text:
-            final_text = row["draft"]
-
         conn.execute(
-            "update item set status = ?, decided_at = ?, decided_by = ?,"
-            " final_text = ? where id = ?",
-            (status, db.now(), payload.actor, final_text, item_id),
+            "update quote set status = ?, decided_at = ?, decided_by = ?,"
+            " final_price = ?, note = ? where id = ?",
+            (status, db.now(), payload.actor, final_price, payload.note, quote_id),
         )
         db.record_event(
-            conn, item_id, status, payload.actor,
-            "edited the draft before approving"
-            if payload.approve and payload.final_text else None,
+            conn, quote_id, action.upper(), payload.actor,
+            f"RM{final_price:,.2f} - {payload.note}" if final_price is not None
+            else payload.note,
         )
-        return _row_to_item(_load(conn, item_id))
+        return _row(_load(conn, quote_id))
 
 
-@app.get("/api/items")
-def list_items(status: str | None = None) -> dict:
+@app.post("/api/quotes/{quote_id}/buy")
+def buy(quote_id: int) -> dict:
+    """SIMULATED. Records intent; no payment is taken and none is integrated."""
+    with db.session() as conn:
+        row = _load(conn, quote_id)
+        if row["status"] not in BUYABLE:
+            raise _conflict(
+                row["status"],
+                "A quote can only be bought while it has a valid offer, and "
+                f"this one is {row['status']}",
+            )
+
+        price = row["final_price"] if row["final_price"] is not None else row["quoted_price"]
+        if price is None:
+            # Belt and braces: a referred row should never reach here.
+            raise _conflict(row["status"], "There is no price on this quote to buy")
+
+        conn.execute(
+            "update quote set status = 'BOUND', bought_at = ? where id = ?",
+            (db.now(), quote_id),
+        )
+        db.record_event(conn, quote_id, "BOUND", "customer", f"RM{price:,.2f} (simulated)")
+        return _row(_load(conn, quote_id))
+
+
+@app.get("/api/quotes")
+def list_quotes(status: str | None = None) -> dict:
     with db.session() as conn:
         if status:
             rows = conn.execute(
-                "select * from item where status = ? order by id desc",
+                "select * from quote where status = ? order by id desc",
                 (status.upper(),),
             ).fetchall()
         else:
-            rows = conn.execute(
-                "select * from item order by id desc"
-            ).fetchall()
+            rows = conn.execute("select * from quote order by id desc").fetchall()
 
         counts = {
             r["status"]: r["n"] for r in conn.execute(
-                "select status, count(*) as n from item group by status"
+                "select status, count(*) as n from quote group by status"
             ).fetchall()
         }
-        return {
-            "asOf": db.now(),
-            "counts": counts,
-            "items": [_row_to_item(r) for r in rows],
-        }
+        return {"asOf": db.now(), "counts": counts,
+                "quotes": [_row(r) for r in rows]}
 
 
-@app.get("/api/items/{item_id}")
-def get_item(item_id: int) -> dict:
+@app.get("/api/quotes/{quote_id}")
+def get_quote(quote_id: int) -> dict:
     with db.session() as conn:
-        item = _row_to_item(_load(conn, item_id))
-        item["events"] = [
+        quote = _row(_load(conn, quote_id))
+        quote["events"] = [
             dict(r) for r in conn.execute(
-                "select * from item_event where item_id = ? order by id",
-                (item_id,),
+                "select * from quote_event where quote_id = ? order by id",
+                (quote_id,),
             ).fetchall()
         ]
-        return item
+        return quote
+
+
+@app.get("/api/rules")
+def rules() -> dict:
+    """What the rules currently are. Lets the interface show "why this price"
+    honestly, and lets a judge see the numbers are fictional."""
+    return {
+        "rule_version": pricing.RULE_VERSION,
+        "base_premium": pricing.BASE_PREMIUM,
+        "fryer_loading": pricing.FRYER_LOADING,
+        "large_team_loading": pricing.LARGE_TEAM_LOADING,
+        "large_team_from": pricing.LARGE_TEAM_FROM,
+        "revenue_referral_above": pricing.REVENUE_REFERRAL_ABOVE,
+        "disclaimer": "Fictional demo rates. Not Chubb rates, not actuarial.",
+    }
 
 
 @app.get("/api/health")
 def health() -> dict:
-    """What the header in the interface reads. Worth having: "which model am I
-    actually talking to" is the first question when a demo misbehaves."""
-    provider = llm.active_provider()
-    return {
-        "ok": True,
-        "llm": "stub" if provider == "stub" else "live",
-        "provider": provider,
-        "model": llm.active_model(),
-    }
+    return {"ok": True, "rule_version": pricing.RULE_VERSION}
 
-
-# --- the page -------------------------------------------------------------
-# Mounted last so the API routes above win.
 
 @app.get("/")
 def index() -> FileResponse:

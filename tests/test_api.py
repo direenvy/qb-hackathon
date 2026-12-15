@@ -1,138 +1,159 @@
-"""The end-to-end slice, exercised through HTTP.
+"""The API, over real HTTP, through both demo paths.
 
-What these prove, and what you say when a judge asks "did you test it?":
-the happy path works, the lifecycle refuses what it should refuse, and the
-audit trail records who did what.
+Path 1: eligible café -> QUOTED -> BOUND.
+Path 2: wood + fryer -> REFERRED -> underwriter counters -> OFFERED -> BOUND.
+
+The refusals matter as much as the happy paths: the must-have says the server
+enforces what can happen next, so each one is tested by calling the API
+directly, exactly as curl or a stale browser tab would.
 """
 
-
-def test_health_reports_stub_mode(client):
-    body = client.get("/api/health").json()
-    assert body["ok"] is True
-    assert body["llm"] == "stub"
+CAFE = {"building_type": "brick", "staff_count": 3,
+        "has_fryer": True, "annual_revenue": 400_000}
+WOOD_CAFE = {**CAFE, "building_type": "wood"}
 
 
-def test_the_whole_lifecycle(client):
-    created = client.post("/api/items", json={"body": "Water damage, urgent."})
+def test_health(client):
+    assert client.get("/api/health").json()["ok"] is True
+
+
+# --- path 1: instant quote ------------------------------------------------
+
+def test_an_eligible_cafe_is_quoted_and_can_buy(client):
+    created = client.post("/api/quotes", json=CAFE)
     assert created.status_code == 201
-    item = created.json()
-    assert item["status"] == "NEW"
-    assert item["allowedActions"] == ["triage"]
+    q = created.json()
+    assert q["status"] == "QUOTED"
+    assert q["quoted_price"] == 720.0
+    assert q["payable_price"] == 720.0
+    assert q["allowedActions"] == ["buy"]
+    assert [f["code"] for f in q["factors"]] == ["BASE", "FRYER"]
 
-    item_id = item["id"]
-
-    triaged = client.post(f"/api/items/{item_id}/triage").json()
-    assert triaged["status"] == "DRAFTED"
-    assert triaged["category"] == "URGENT"
-    assert triaged["draft"]
-    assert "decide" in triaged["allowedActions"]
-
-    decided = client.post(
-        f"/api/items/{item_id}/decide", json={"approve": True}
-    ).json()
-    assert decided["status"] == "APPROVED"
-    assert decided["final_text"] == triaged["draft"]
-    assert decided["allowedActions"] == []
+    bought = client.post(f"/api/quotes/{q['id']}/buy").json()
+    assert bought["status"] == "BOUND"
+    assert bought["allowedActions"] == []
 
 
-def test_approving_with_an_edit_keeps_the_edit_and_the_original(client):
-    """The reviewer's edit becomes what goes out; the model's draft stays on
-    the record. Losing the original would make the pilot unauditable - you
-    could never measure how often the model was right."""
-    item_id = client.post("/api/items", json={"body": "Query."}).json()["id"]
-    original = client.post(f"/api/items/{item_id}/triage").json()["draft"]
+# --- path 2: referral -----------------------------------------------------
 
-    decided = client.post(
-        f"/api/items/{item_id}/decide",
-        json={"approve": True, "final_text": "Rewritten by the team lead."},
-    ).json()
-
-    assert decided["final_text"] == "Rewritten by the team lead."
-    assert decided["draft"] == original
+def test_wood_and_fryer_refers_with_no_price(client):
+    q = client.post("/api/quotes", json=WOOD_CAFE).json()
+    assert q["status"] == "REFERRED"
+    assert q["quoted_price"] is None
+    assert q["payable_price"] is None
+    assert q["referral_reasons"]
+    assert q["allowedActions"] == ["decide"]
 
 
-def test_rejecting_leaves_no_outgoing_text(client):
-    item_id = client.post("/api/items", json={"body": "Spam."}).json()["id"]
-    client.post(f"/api/items/{item_id}/triage")
+def test_the_underwriter_counters_and_the_customer_buys(client):
+    q = client.post("/api/quotes", json=WOOD_CAFE).json()
 
-    decided = client.post(
-        f"/api/items/{item_id}/decide", json={"approve": False}
-    ).json()
-    assert decided["status"] == "REJECTED"
-    assert decided["final_text"] is None
+    offered = client.post(f"/api/quotes/{q['id']}/decide", json={
+        "action": "counter", "price": 980, "note": "Loaded for fire risk.",
+    }).json()
+    assert offered["status"] == "OFFERED"
+    assert offered["final_price"] == 980
+    assert offered["payable_price"] == 980        # the human's price wins
+    assert offered["note"] == "Loaded for fire risk."
+    assert offered["allowedActions"] == ["buy"]
+
+    bought = client.post(f"/api/quotes/{q['id']}/buy").json()
+    assert bought["status"] == "BOUND"
 
 
-def test_cannot_decide_an_untriaged_item(client):
-    item_id = client.post("/api/items", json={"body": "x"}).json()["id"]
-    res = client.post(f"/api/items/{item_id}/decide", json={"approve": True})
-    assert res.status_code == 409
-    # The refusal says what WOULD have been legal, so a client that raced can
-    # recover without guessing.
-    assert res.json()["detail"]["allowedActions"] == ["triage"]
+def test_declining_leaves_nothing_to_buy(client):
+    q = client.post("/api/quotes", json=WOOD_CAFE).json()
+    declined = client.post(f"/api/quotes/{q['id']}/decide", json={
+        "action": "decline", "note": "Outside appetite.",
+    }).json()
+    assert declined["status"] == "DECLINED"
+    assert declined["allowedActions"] == []
+    assert client.post(f"/api/quotes/{q['id']}/buy").status_code == 409
+
+
+# --- the server enforces the lifecycle ------------------------------------
+
+def test_a_referred_quote_cannot_be_bought(client):
+    """The headline guard: no price, no purchase - whatever the page shows."""
+    q = client.post("/api/quotes", json=WOOD_CAFE).json()
+    refused = client.post(f"/api/quotes/{q['id']}/buy")
+    assert refused.status_code == 409
+    assert refused.json()["detail"]["allowedActions"] == ["decide"]
+
+
+def test_an_auto_quote_cannot_be_decided(client):
+    q = client.post("/api/quotes", json=CAFE).json()
+    refused = client.post(f"/api/quotes/{q['id']}/decide", json={
+        "action": "counter", "price": 1, "note": "meddling",
+    })
+    assert refused.status_code == 409
+
+
+def test_cannot_buy_twice(client):
+    q = client.post("/api/quotes", json=CAFE).json()
+    client.post(f"/api/quotes/{q['id']}/buy")
+    assert client.post(f"/api/quotes/{q['id']}/buy").status_code == 409
 
 
 def test_cannot_decide_twice(client):
-    item_id = client.post("/api/items", json={"body": "x"}).json()["id"]
-    client.post(f"/api/items/{item_id}/triage")
-    client.post(f"/api/items/{item_id}/decide", json={"approve": True})
-
-    res = client.post(f"/api/items/{item_id}/decide", json={"approve": True})
-    assert res.status_code == 409
+    q = client.post("/api/quotes", json=WOOD_CAFE).json()
+    body = {"action": "decline", "note": "no"}
+    client.post(f"/api/quotes/{q['id']}/decide", json=body)
+    assert client.post(f"/api/quotes/{q['id']}/decide", json=body).status_code == 409
 
 
-def test_cannot_retriage_a_closed_item(client):
-    item_id = client.post("/api/items", json={"body": "x"}).json()["id"]
-    client.post(f"/api/items/{item_id}/triage")
-    client.post(f"/api/items/{item_id}/decide", json={"approve": False})
+# --- bad input ------------------------------------------------------------
 
-    assert client.post(f"/api/items/{item_id}/triage").status_code == 409
-
-
-def test_a_bad_draft_can_be_retriaged_before_a_decision(client):
-    item_id = client.post("/api/items", json={"body": "x"}).json()["id"]
-    client.post(f"/api/items/{item_id}/triage")
-    again = client.post(f"/api/items/{item_id}/triage")
-    assert again.status_code == 200
-    assert again.json()["status"] == "DRAFTED"
+def test_a_counter_without_a_price_is_refused(client):
+    q = client.post("/api/quotes", json=WOOD_CAFE).json()
+    assert client.post(f"/api/quotes/{q['id']}/decide", json={
+        "action": "counter", "note": "forgot the number",
+    }).status_code == 422
 
 
-def test_missing_item_is_404(client):
-    assert client.get("/api/items/9999").status_code == 404
-    assert client.post("/api/items/9999/triage").status_code == 404
+def test_a_decision_always_needs_a_note(client):
+    """The customer is shown this. An empty reason is not a reason."""
+    q = client.post("/api/quotes", json=WOOD_CAFE).json()
+    assert client.post(f"/api/quotes/{q['id']}/decide", json={
+        "action": "decline", "note": "",
+    }).status_code == 422
 
 
-def test_empty_body_is_rejected(client):
-    assert client.post("/api/items", json={"body": ""}).status_code == 422
+def test_an_unknown_building_is_refused_by_the_rules(client):
+    assert client.post("/api/quotes", json={**CAFE, "building_type": "straw"}).status_code == 422
 
 
-def test_queue_counts_and_filter(client):
-    for text in ["one", "two", "three"]:
-        client.post("/api/items", json={"body": text})
-
-    first = client.get("/api/items").json()["items"][-1]["id"]
-    client.post(f"/api/items/{first}/triage")
-
-    listing = client.get("/api/items").json()
-    assert listing["counts"] == {"NEW": 2, "DRAFTED": 1}
-    assert listing["asOf"]
-
-    assert len(client.get("/api/items?status=NEW").json()["items"]) == 2
-    assert len(client.get("/api/items?status=drafted").json()["items"]) == 1
+def test_missing_quote_is_404(client):
+    assert client.get("/api/quotes/999").status_code == 404
 
 
-def test_the_audit_trail_records_every_step(client):
-    item_id = client.post("/api/items", json={"body": "x"}).json()["id"]
-    client.post(f"/api/items/{item_id}/triage")
-    client.post(f"/api/items/{item_id}/decide",
-                json={"approve": True, "actor": "nora"})
+# --- the queue and the history --------------------------------------------
 
-    events = client.get(f"/api/items/{item_id}").json()["events"]
-    assert [e["kind"] for e in events] == ["RECEIVED", "TRIAGED", "APPROVED"]
-    assert events[-1]["actor"] == "nora"
-    assert events[1]["actor"].startswith("model:")
+def test_the_underwriter_queue_filters_to_referred(client):
+    client.post("/api/quotes", json=CAFE)
+    client.post("/api/quotes", json=WOOD_CAFE)
+
+    queue = client.get("/api/quotes?status=REFERRED").json()
+    assert len(queue["quotes"]) == 1
+    assert queue["quotes"][0]["status"] == "REFERRED"
+    assert queue["counts"] == {"QUOTED": 1, "REFERRED": 1}
 
 
-def test_the_page_is_served(client):
-    res = client.get("/")
-    assert res.status_code == 200
-    assert "Triage pilot" in res.text
+def test_every_step_is_in_the_history(client):
+    q = client.post("/api/quotes", json=WOOD_CAFE).json()
+    client.post(f"/api/quotes/{q['id']}/decide", json={
+        "action": "counter", "price": 980, "note": "Fire risk.",
+    })
+    client.post(f"/api/quotes/{q['id']}/buy")
+
+    events = client.get(f"/api/quotes/{q['id']}").json()["events"]
+    assert [e["kind"] for e in events] == ["REFERRED", "COUNTER", "BOUND"]
+    assert events[0]["actor"].startswith("rules:")
+    assert events[1]["actor"] == "underwriter"
+    assert events[2]["actor"] == "customer"
+
+
+def test_the_rules_endpoint_says_the_rates_are_fictional(client):
+    body = client.get("/api/rules").json()
+    assert "Fictional" in body["disclaimer"]
+    assert body["base_premium"] == 600.0

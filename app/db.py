@@ -64,10 +64,10 @@ def init_db(db_path: str | None = None) -> None:
         conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
 
 
-def record_event(conn: sqlite3.Connection, item_id: int, kind: str, actor: str,
+def record_event(conn: sqlite3.Connection, quote_id: int, kind: str, actor: str,
                  detail: str | None = None) -> None:
     conn.execute(
-        "insert into item_event (item_id, at, kind, actor, detail)"
+        "insert into quote_event (quote_id, at, kind, actor, detail)"
         " values (?, ?, ?, ?, ?)",
-        (item_id, now(), kind, actor, detail),
+        (quote_id, now(), kind, actor, detail),
     )
