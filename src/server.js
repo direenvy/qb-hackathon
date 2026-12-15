@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { assess, price } = require("./rules");
+const DEMO_CASES = require("../fixtures/rulebook_cases.json");
 
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
 
@@ -25,12 +26,26 @@ function createStore(file) {
 
 const now = () => new Date().toISOString();
 
+// Read answers without inventing any: a missing or blank answer stays missing so validation rejects it.
+// Accepts camelCase or snake_case keys.
+const pickField = (body, camel, snake) => (body[camel] !== undefined ? body[camel] : body[snake]);
+function toNumber(v) {
+  if (typeof v === "number") return v;
+  if (typeof v === "string" && v.trim() !== "") return Number(v);
+  return undefined; // null, "", missing, objects: unanswered
+}
+function toYesNo(v) {
+  if (v === true || v === "yes" || v === "Yes") return true;
+  if (v === false || v === "no" || v === "No") return false;
+  return undefined; // never default to No
+}
 function normalise(body) {
+  const building = pickField(body, "buildingType", "building_type");
   return {
-    buildingType: String(body.buildingType ?? "").toLowerCase(),
-    staffCount: Number(body.staffCount),
-    hasFryer: body.hasFryer === true || body.hasFryer === "yes" ? true : body.hasFryer === false || body.hasFryer === "no" ? false : body.hasFryer,
-    annualRevenue: Number(body.annualRevenue),
+    buildingType: typeof building === "string" ? building.toLowerCase() : undefined,
+    staffCount: toNumber(pickField(body, "staffCount", "staff_count")),
+    hasFryer: toYesNo(pickField(body, "hasFryer", "has_fryer")),
+    annualRevenue: toNumber(pickField(body, "annualRevenue", "annual_revenue")),
   };
 }
 
@@ -47,11 +62,15 @@ function createApp({ dataFile }) {
         createdAt: now(),
         answers,
         status: result.outcome, // quoted | referred
+        currency: "MYR",
         premium: result.premium ?? null,
+        // Frozen at quote time so later rulebook changes never alter this record.
+        ruleVersion: result.ruleVersion,
+        breakdown: result.breakdown ?? null,
         rules: result.rules ?? [],
         decision: null,
         purchase: null,
-        history: [{ at: now(), event: result.outcome === "quoted" ? `Instant quote $${result.premium}` : "Referred to underwriter" }],
+        history: [{ at: now(), event: result.outcome === "quoted" ? `Instant quote RM${result.premium} (rules ${result.ruleVersion})` : `Referred to underwriter (rules ${result.ruleVersion})` }],
       };
       return [201, store.put(app)];
     }],
@@ -73,9 +92,12 @@ function createApp({ dataFile }) {
       }
       app.purchase = { at: now(), premium: app.premium, reference: "SIM-" + crypto.randomBytes(3).toString("hex").toUpperCase(), simulated: true, acceptedOffer: app.status === "offered" };
       app.status = "purchased";
-      app.history.push({ at: now(), event: `Simulated purchase ${app.purchase.reference} at $${app.premium} (no payment taken)` });
+      app.history.push({ at: now(), event: `Simulated purchase ${app.purchase.reference} at RM${app.premium} (no payment taken)` });
       return [200, store.put(app)];
     }],
+
+    // The same rulebook cases the automated tests use, for the demo picker.
+    ["GET", /^\/api\/demo-cases$/, () => [200, DEMO_CASES]],
 
     ["GET", /^\/api\/referrals$/, () => {
       const list = store.all().filter((a) => a.rules.length).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -99,7 +121,7 @@ function createApp({ dataFile }) {
       app.decision = { action, premium, note, at: now() };
       app.status = action === "decline" ? "declined" : "offered";
       app.premium = premium;
-      app.history.push({ at: now(), event: action === "decline" ? "Underwriter declined" : `Underwriter ${action === "accept" ? "accepted" : "offered"} at $${premium}` });
+      app.history.push({ at: now(), event: action === "decline" ? "Underwriter declined" : `Underwriter ${action === "accept" ? "accepted" : "offered"} at RM${premium}` });
       return [200, store.put(app)];
     }],
   ];

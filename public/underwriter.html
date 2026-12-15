@@ -17,8 +17,8 @@ function card(app) {
   const rules = `<div class="notice warn"><strong>Triggered rule${app.rules.length > 1 ? "s" : ""}:</strong><ul>${app.rules.map((r) => `<li><code>${r.code}</code> ${esc(r.reason)}</li>`).join("")}</ul></div>`;
   const decided = app.decision ? `<p><strong>Decision:</strong> ${app.decision.action}${app.decision.premium ? " at " + money(app.decision.premium) : ""}<br><span class="muted">Note:</span> ${esc(app.decision.note)}</p>` : "";
   const form = pending ? `<form data-id="${app.id}">
-      <label>Premium (USD / year) <input name="premium" type="number" min="1" step="1" value="${app.suggestedPremium}"></label>
-      <span class="muted">Pre-filled with the rate-table price (${money(app.suggestedPremium)}). Confirm it to Accept, or change it to Offer.</span>
+      <label>Premium (RM / year) <input name="premium" type="number" min="1" step="1" value="${app.suggestedPremium}"></label>
+      <span class="muted">Pre-filled with what the rate table alone would charge (${money(app.suggestedPremium)}). Confirm it to Accept, or change it to Offer.</span>
       <label>Note to customer (required) <textarea name="note" rows="2" required></textarea></label>
       <div class="row">
         <button name="action" value="accept">Accept</button>
@@ -28,7 +28,7 @@ function card(app) {
       </div></form>` : "";
   return `<section class="card">
     <div class="row" style="justify-content:space-between"><h2>${app.id}</h2><span class="pill s-${app.status}">${app.status}</span></div>
-    <p class="muted">Submitted ${new Date(app.createdAt).toLocaleString()}</p>
+    <p class="muted">Submitted ${new Date(app.createdAt).toLocaleString()} · rules ${esc(app.ruleVersion ?? "pre-v2026-12-15.1")}</p>
     ${answersHtml(app.answers)}<div style="margin-top:12px">${rules}</div>${decided}${form}</section>`;
 }
 

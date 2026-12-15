@@ -68,3 +68,9 @@ details summary { cursor: pointer; }
 ul.history { padding-left: 18px; margin: 8px 0 0; font-size: 14px; color: var(--muted); }
 code { font-size: 13px; background: #fff; padding: 1px 6px; border-radius: 6px; }
 a { color: var(--forest); font-weight: 600; }
+.demo-cases { margin-bottom: 16px; display: grid; gap: 8px; }
+button.chip { padding: 6px 14px; font-size: 14px; line-height: 20px; background: var(--surface); }
+button.chip:hover { background: var(--lime-soft); }
+dl.breakdown { margin-bottom: 8px; }
+dl.breakdown dd { text-transform: none; text-align: end; }
+dl.breakdown dt:last-of-type, dl.breakdown dd:last-of-type { border-top: 1px solid var(--line); padding-top: 8px; color: var(--ink); font-weight: 600; }

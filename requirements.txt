@@ -1,0 +1,2 @@
+# Test-only: pytest drives the Node API using fixtures/rulebook_cases.json
+pytest>=8

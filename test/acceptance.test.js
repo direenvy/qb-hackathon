@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { createApp } = require("../src/server");
+const FIXTURES = require("../fixtures/rulebook_cases.json");
 
 const dataFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cafecover-")), "db.json");
 let server, base;
@@ -19,7 +20,28 @@ async function call(method, url, body) {
   return { status: res.status, body: await res.json() };
 }
 
-const eligible = { buildingType: "brick", staffCount: 8, hasFryer: true, annualRevenue: 450000 };
+const byId = (id) => FIXTURES.cases.find((c) => c.id === id);
+const eligible = byId("concrete-fryer-3-staff").answers;
+
+for (const c of FIXTURES.cases) {
+  test(`rulebook ${FIXTURES.ruleVersion}: ${c.title}`, async () => {
+    const r = await call("POST", "/api/applications", c.answers);
+    if (c.expect.outcome === "error") {
+      assert.equal(r.status, 400);
+      assert.ok(r.body.errors.some((e) => e.includes(c.expect.errorContains)));
+      return;
+    }
+    assert.equal(r.body.status, c.expect.outcome);
+    assert.equal(r.body.ruleVersion, FIXTURES.ruleVersion);
+    if (c.expect.outcome === "quoted") {
+      assert.equal(r.body.premium, c.expect.premium);
+      assert.deepEqual(r.body.breakdown.map((l) => l.code), c.expect.breakdown);
+    } else {
+      assert.equal(r.body.premium, null);
+      assert.deepEqual(r.body.rules.map((x) => x.code), c.expect.rules);
+    }
+  });
+}
 
 before(start);
 after(stop);
@@ -30,7 +52,7 @@ test("eligible café gets a reproducible quote and can simulate a purchase", asy
   assert.equal(a.status, 201);
   assert.equal(a.body.status, "quoted");
   assert.equal(a.body.premium, b.body.premium, "same answers give same price");
-  assert.equal(a.body.premium, Math.round((400 + 25 * 8 + 0.002 * 450000) * 1.25));
+  assert.equal(a.body.premium, 720);
 
   const p = await call("POST", `/api/applications/${a.body.id}/purchase`, {});
   assert.equal(p.status, 200);
@@ -73,15 +95,15 @@ test("underwriter returns a revised price and reason; customer sees it and must 
 });
 
 test("decline needs a note and leaves nothing to buy", async () => {
-  const { body: app } = await call("POST", "/api/applications", { ...eligible, staffCount: 80 });
-  assert.equal(app.rules[0].code, "STAFF_LIMIT");
+  const { body: app } = await call("POST", "/api/applications", byId("revenue-above-1m").answers);
+  assert.equal(app.rules[0].code, "REVENUE_ABOVE_1M");
   const d = await call("POST", `/api/applications/${app.id}/decision`, { action: "decline", note: "Too large for this product." });
   assert.equal(d.body.status, "declined");
   assert.equal((await call("POST", `/api/applications/${app.id}/purchase`, { acceptOffer: true })).status, 409);
 });
 
 test("invalid answers are rejected", async () => {
-  const r = await call("POST", "/api/applications", { buildingType: "straw", staffCount: 0, hasFryer: "maybe", annualRevenue: -1 });
+  const r = await call("POST", "/api/applications", { buildingType: "straw", staffCount: -1, hasFryer: "maybe", annualRevenue: -1 });
   assert.equal(r.status, 400);
   assert.equal(r.body.errors.length, 4);
 });

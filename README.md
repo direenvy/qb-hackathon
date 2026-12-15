@@ -30,21 +30,21 @@ Café Cover gives eligible cafés an instant, reproducible demo quote they can b
 
 ## Underwriting rules
 
-| Rule | Code | Outcome |
-|---|---|---|
-| Wooden building **and** deep fryer | `WOOD_FRYER` | Refer |
-| More than 50 staff | `STAFF_LIMIT` | Refer |
-| Annual revenue above $5,000,000 | `REVENUE_LIMIT` | Refer |
+Problem B rulebook **v2026-12-15.1** (fictional demo rates), in [`src/rules.js`](src/rules.js).
 
-Demo premium (per year): `$400 + $25 × staff + 0.2% × revenue`, then ×1.15 for wood and ×1.25 for a fryer, rounded to whole dollars. Rules and pricing live in [`src/rules.js`](src/rules.js).
+1. **Questions:** building type (brick, concrete, wood), staff count (whole number, 0 or more), deep fryer (explicit Yes or No, never defaulted), annual revenue (RM, 0 or more).
+2. **Review first:** wood with a fryer (`WOOD_FRYER`), or revenue above RM1,000,000 (`REVENUE_ABOVE_1M`), goes to an underwriter with the matched reasons. No price and no Buy. Review is not a decline.
+3. **Otherwise quote:** RM600 a year, plus RM120 for a fryer, plus RM80 for six or more staff. The rule version and itemised breakdown are saved with each quote, so later rule changes don't alter it.
+
+The test cases live in [`fixtures/rulebook_cases.json`](fixtures/rulebook_cases.json). pytest, the Node tests and the demo picker on the customer page all read that one file.
 
 ## Demo
 
 - Run locally, see below
 - Screenshots: [`docs/screenshots/`](docs/screenshots/)
 
-Demo script:
-1. At `/`, quote a brick café with 8 staff, a fryer and $450,000 revenue, then Buy.
+Demo script (use the demo case buttons above the form):
+1. At `/`, pick "Concrete, 3 staff, fryer, RM400k", get the RM720 quote, then Buy.
 2. Change only the building to **wood** and quote again: it is referred and Buy is disabled.
 3. At `/underwriter`, offer a revised price with a note.
 4. Back at `/`, reopen the application by its ID, tick to accept the price, and Buy.
@@ -54,6 +54,7 @@ Demo script:
 
 ### Prerequisites
 - Node.js 20+ (no npm packages needed)
+- Python 3.10+ with pytest, for the rulebook tests only
 
 ### Setup
 ```bash
@@ -71,7 +72,9 @@ Optional environment variables: `PORT` (default 3000) and `DATA_FILE` (default `
 
 ### Test
 ```bash
-npm test
+npm test                                   # Node tests
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/pytest                           # rulebook cases against the running API
 ```
 
 The tests in [`test/acceptance.test.js`](test/acceptance.test.js) cover each PRD acceptance test.

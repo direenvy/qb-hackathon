@@ -10,20 +10,25 @@
 <main>
   <section class="hero">
     <h1 class="display">Cover your café in a minute</h1>
-    <p class="lead">Answer four questions and get an instant demo price. If your café needs a closer look, an underwriter reviews it. We never guess.</p>
+    <p class="lead">Answer four questions and get an instant demo price in ringgit. If your café needs a closer look, an underwriter reviews it. We never guess.</p>
   </section>
   <section class="card" id="formCard">
     <h2>Your café</h2>
+    <div id="demoCases" class="demo-cases" hidden>
+      <p class="eyebrow">Demo cases (the same ones the automated tests check)</p>
+      <div class="row" id="demoButtons"></div>
+      <p class="muted" id="demoExpect" aria-live="polite"></p>
+    </div>
     <form id="quoteForm">
       <label>Building type
         <select name="buildingType" required>
-          <option value="brick">Brick</option><option value="concrete">Concrete</option>
-          <option value="steel">Steel</option><option value="wood">Wood</option>
+          <option value="" disabled selected>Choose…</option>
+          <option value="brick">Brick</option><option value="concrete">Concrete</option><option value="wood">Wood</option>
         </select></label>
-      <label>Number of staff <input name="staffCount" type="number" min="1" step="1" value="8" required></label>
+      <label>Number of staff <input name="staffCount" type="number" min="0" step="1" required></label>
       <label>Deep fryer on site?
-        <select name="hasFryer"><option value="no">No</option><option value="yes">Yes</option></select></label>
-      <label>Annual revenue (USD) <input name="annualRevenue" type="number" min="1" step="1" value="450000" required></label>
+        <select name="hasFryer"><option value="" selected>Choose Yes or No…</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+      <label>Annual revenue (RM) <input name="annualRevenue" type="number" min="0" step="1" required></label>
       <div class="row"><button type="submit">Get quote</button><span class="error" id="formError" role="alert"></span></div>
     </form>
   </section>
@@ -61,6 +66,7 @@ function render(app) {
   let body = "";
   if (app.status === "quoted") {
     body = `<p class="eyebrow">Your annual premium</p><p class="price">${money(app.premium)} <span class="muted">/ year</span></p>
+      ${breakdownHtml(app)}
       <div class="row"><button id="buy">Buy (simulated)</button><span class="muted">No payment is taken.</span></div>`;
   } else if (app.status === "referred") {
     body = `<div class="notice warn"><strong>We can't price this instantly.</strong> An underwriter needs to review it because:
@@ -106,13 +112,30 @@ document.getElementById("quoteForm").onsubmit = async (e) => {
   document.getElementById("formError").textContent = "";
   try {
     render(await api("POST", "/api/applications", {
-      buildingType: f.get("buildingType"), staffCount: Number(f.get("staffCount")),
-      hasFryer: f.get("hasFryer") === "yes", annualRevenue: Number(f.get("annualRevenue")),
+      buildingType: f.get("buildingType"), staffCount: f.get("staffCount"),
+      hasFryer: f.get("hasFryer") || undefined, annualRevenue: f.get("annualRevenue"),
     }));
   } catch (err) { document.getElementById("formError").textContent = err.message; }
 };
 document.getElementById("reopenForm").onsubmit = (e) => { e.preventDefault(); load(new FormData(e.target).get("id")); };
 
+async function loadDemoCases() {
+  const { ruleVersion, cases } = await api("GET", "/api/demo-cases");
+  const form = document.getElementById("quoteForm");
+  document.getElementById("demoButtons").innerHTML = cases.map((c, i) => `<button type="button" class="chip" data-i="${i}">${esc(c.title)}</button>`).join("");
+  document.querySelectorAll("#demoButtons .chip").forEach((b) => (b.onclick = () => {
+    const c = cases[b.dataset.i], a = c.answers;
+    form.buildingType.value = a.buildingType ?? "";
+    form.staffCount.value = a.staffCount ?? "";
+    form.hasFryer.value = a.hasFryer === true ? "yes" : a.hasFryer === false ? "no" : "";
+    form.annualRevenue.value = a.annualRevenue ?? "";
+    const e = c.expect;
+    document.getElementById("demoExpect").textContent = `Expected under rules ${ruleVersion}: ` +
+      (e.outcome === "quoted" ? money(e.premium) : e.outcome === "referred" ? "underwriter review, no price, no Buy" : "validation error, no quote") + ". Press Get quote.";
+  }));
+  document.getElementById("demoCases").hidden = false;
+}
+loadDemoCases();
 renderRecent();
 const id = new URLSearchParams(location.search).get("id");
 if (id) load(id);
