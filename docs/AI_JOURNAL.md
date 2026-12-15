@@ -161,3 +161,7 @@ deliberately.
 ### 2026-12-15 · Underwriter dashboard
 
 The approved brief asked Codex to improve the referral queue with the Wise reference from Refero. Codex built the overview, decision history and case drawer using existing API data, with original illustrated assets. The team can review the [screens and verification notes](dashboard/QC.md). WebKit testing showed that a note field change could interrupt submission. Limiting the button update to changes in the decision selector fixed that interaction.
+
+### 2026-12-15 · Illustrated landing page
+
+The team asked Codex to bring the illustrated storefront into the React app. The page reuses the original artwork and local fonts. The quote buttons use the current React questionnaire and its example data, so the optional description field, manual entry and underwriter review share one workflow. A walkthrough with a temporary database covered quoting, reopening an offer from the dashboard and accepting it. A 320px check exposed overflow in the quote result, so the form rows now stack and the price scales on narrow screens.

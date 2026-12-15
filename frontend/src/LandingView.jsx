@@ -1,115 +1,250 @@
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "./api.js";
-import { recentQuotes, forget } from "./recent.js";
+import { forget, recentQuotes } from "./recent.js";
 
-/* The landing page. Its whole job is to say what this is and send you to the
-   right place: a new quote, or back to one you already have.
+function Brand({ size = 40 }) {
+  return (
+    <a className="brand" href="#top">
+      <img src="/static/landing/mark.svg" width={size} height={size} alt="" />
+      Café Cover
+    </a>
+  );
+}
 
-   The second door matters more than it looks. A referred customer is told to
-   come back for the underwriter's decision - so there has to be a way back,
-   and "reopen by number" is it. Adapted from the Node implementation, which
-   had this before we did. */
-export default function LandingView({ onStart, onOpen, onUnderwriter }) {
-  const [id, setId] = useState("");
-  const [error, setError] = useState(null);
+function Header() {
+  const [expanded, setExpanded] = useState(false);
+  const header = useRef(null);
+  const toggle = useRef(null);
+  const links = useRef(null);
+
+  useEffect(() => {
+    if (!expanded) return;
+    links.current.querySelector("a").focus({ preventScroll: true });
+    function outside(event) {
+      if (!header.current?.contains(event.target)) setExpanded(false);
+    }
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [expanded]);
+
+  return (
+    <header
+      ref={header}
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setExpanded(false);
+      }}
+      onKeyDown={(event) => {
+        if (expanded && event.key === "Escape") {
+          setExpanded(false);
+          toggle.current.focus();
+        }
+      }}
+      onClick={(event) => {
+        if (event.target.closest("a")) setExpanded(false);
+      }}
+    >
+      <div className="bar frame">
+        <Brand />
+        <nav id="links" ref={links} aria-label="Main" className={expanded ? "expanded" : ""}>
+          <a href="#how">How it works</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#faq">FAQ</a>
+          <a href="#referrals">Underwriter</a>
+        </nav>
+        <div className="actions">
+          <a href="#reopen" className="saved" aria-haspopup="dialog">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 2.5h8l5.5 5.6V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5Z"/><path d="M14 3v5.5h5M8.5 13h7M8.5 17h5"/>
+            </svg>
+            My quotes
+          </a>
+          <a href="#formCard" className="cta">Get your quote</a>
+          <button
+            id="toggle" type="button" ref={toggle} aria-label="Menu" aria-controls="links"
+            aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M3 8h18M3 16h18"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function MyQuotes({ onClose, onOpen }) {
+  const dialog = useRef(null);
+  const [number, setNumber] = useState("");
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const recent = recentQuotes();
 
-  async function open(e) {
-    e?.preventDefault();
-    const wanted = id.trim();
-    if (!wanted) return;
-    setBusy(true); setError(null);
+  useLayoutEffect(() => {
+    const sheet = dialog.current;
+    sheet.showModal();
+    sheet.querySelector("input").focus();
+    return () => sheet.close();
+  }, []);
+
+  async function open(id) {
+    if (busy) return;
+    if (!Number.isSafeInteger(id) || id < 1) {
+      setError("Enter a valid application number.");
+      return;
+    }
+    setBusy(true);
+    setError("");
     try {
-      await api.getQuote(wanted);      // Check it exists before we switch away.
-      onOpen(wanted);
-    } catch {
-      setError(`We have no quote numbered ${wanted}.`);
+      const quote = await api.getQuote(id);
+      if (dialog.current?.open) onOpen(quote);
+    } catch (err) {
+      if (err.status === 404) {
+        forget(id);
+        setError(`We have no quote numbered ${id}. Check the number and try again.`);
+      } else {
+        setError(err.message);
+      }
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="mx-auto max-w-[900px]">
-      <section className="pt-6 text-center">
-        <h1 className="display text-[clamp(40px,7vw,72px)] leading-[0.9]">
-          COVER YOUR CAFÉ<br />IN A MINUTE.
-        </h1>
-        <p className="mx-auto mt-7 max-w-[34em] text-[19px] text-slate">
-          Answer four questions and get a price in ringgit straight away. If
-          your café needs a closer look, an underwriter reviews it and tells
-          you why. <strong className="text-forest-ink">We never guess.</strong>
-        </p>
-
-        <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
-          <button className="btn btn-primary text-[18px]" onClick={onStart}>
-            Get a quote
-          </button>
-          <button className="btn btn-outline text-[18px]" onClick={onUnderwriter}>
-            I'm an underwriter
+    <dialog
+      ref={dialog}
+      aria-labelledby="lookup-title"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    >
+      <div className="sheet">
+        <div className="sheet-heading">
+          <h2 id="lookup-title">My quotes</h2>
+          <button type="button" className="close" aria-label="Close" onClick={onClose}>
+            <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <path d="m5 5 14 14M19 5 5 19" />
+            </svg>
           </button>
         </div>
-      </section>
-
-      <section className="mt-16 grid gap-5 sm:grid-cols-3">
-        {[
-          ["Four questions", "What your building is made of, how many people work there, whether there's a deep fryer, and your revenue."],
-          ["A price, or a person", "Most cafés get a price in seconds. The ones that need judgement go to an underwriter instead — with no price attached."],
-          ["Nothing assumed", "A question you don't answer stays unanswered. We won't fill it in for you and price it anyway."],
-        ].map(([title, body]) => (
-          <div key={title} className="rounded-[20px] bg-paper p-7">
-            <p className="text-[17px] font-semibold text-forest-ink">{title}</p>
-            <p className="mt-3 text-[15px] leading-relaxed text-slate">{body}</p>
-          </div>
-        ))}
-      </section>
-
-      <section className="mt-12 rounded-[28px] bg-paper p-8">
-        <h2 className="text-[22px] font-semibold text-forest-ink">
-          Already have a quote?
-        </h2>
-        <p className="mt-2 text-[16px] text-slate">
-          If an underwriter is reviewing your café, come back with your quote
-          number to read their decision.
-        </p>
-
-        <form onSubmit={open} className="mt-5 flex flex-wrap items-center gap-3">
-          <input
-            className="field max-w-[260px]"
-            placeholder="Quote number, e.g. 9"
-            aria-label="Quote number"
-            value={id}
-            onChange={(e) => { setId(e.target.value); setError(null); }}
-          />
-          <button className="btn btn-outline" disabled={busy || !id.trim()}>
-            {busy ? "Looking…" : "Open it"}
+        <form onSubmit={(event) => { event.preventDefault(); open(Number(number)); }}>
+          <label>
+            Application number
+            <input
+              name="id" type="text" inputMode="numeric" pattern="[0-9]+" required
+              placeholder="Quote number, e.g. 9" value={number}
+              onChange={(event) => { setNumber(event.target.value); setError(""); }}
+            />
+          </label>
+          <button className="cta" type="submit" disabled={busy || !number.trim()}>
+            {busy ? "Looking…" : "Open"}
           </button>
         </form>
+        {error && <p role="alert">{error}</p>}
+        <div className="recent">
+          {recent.length ? "Recent on this device" : "No recent quotes on this device."}
+          {recent.map((id) => (
+            <button key={id} type="button" disabled={busy} onClick={() => open(id)}>#{id}</button>
+          ))}
+        </div>
+        <a href="#formCard">Get your quote</a>
+      </div>
+    </dialog>
+  );
+}
 
-        {error && <p className="mt-4 text-[16px] text-alarm-red">{error}</p>}
+export default function LandingView({ lookup, onClose, onOpen }) {
+  return (
+    <div className="landing" id="top">
+      <a href="#main" className="skip">Skip to content</a>
+      <Header />
+      <main id="main">
+        <section className="hero" aria-labelledby="headline">
+          <img className="scene" src="/static/landing/shophouse.webp" alt="" width="1881" height="836" fetchPriority="high" />
+          <div className="frame">
+            <h1 id="headline">Café insurance,<br />made simple.</h1>
+            <p>Answer four questions to see your price in ringgit or find out why your café needs review.</p>
+            <a className="cta" href="#formCard">Get your quote
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+            </a>
+            <small>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 2c3 2 6 3 9 3v6c0 5-4 9-9 11-5-2-9-6-9-11V5c3 0 6-1 9-3Z"/><path d="m8.5 12 2.3 2.3 4.7-5"/></svg>
+              Demo only. No payment required.
+            </small>
+          </div>
+        </section>
 
-        {recent.length > 0 && (
-          <p className="mt-5 text-[15px] text-slate">
-            Recent:{" "}
-            {recent.map((r, i) => (
-              <span key={r}>
-                {i > 0 && " · "}
-                <button
-                  type="button"
-                  className="font-semibold text-forest-ink underline"
-                  onClick={async () => {
-                    try { await api.getQuote(r); onOpen(r); }
-                    catch { forget(r); setError(`Quote ${r} is no longer there.`); }
-                  }}
-                >
-                  #{r}
-                </button>
-              </span>
-            ))}
-          </p>
-        )}
-      </section>
+        <section id="how" className="frame section" aria-labelledby="process-heading">
+          <h2 id="process-heading">How it works</h2>
+          <ol className="steps">
+            <li>
+              <span className="spot" aria-hidden="true"></span>
+              <h3>Tell us about your café</h3>
+              <p>Enter your building type, staff count and annual revenue. Tell us if you use a deep fryer.</p>
+            </li>
+            <li>
+              <span className="spot" aria-hidden="true"></span>
+              <h3>See how it adds up</h3>
+              <p>Get an itemised quote right away, or see exactly why an underwriter needs to review your answers.</p>
+            </li>
+            <li>
+              <span className="spot" aria-hidden="true"></span>
+              <h3>Review your options</h3>
+              <p>Use your application number to check a decision, review the price or try a simulated purchase.</p>
+            </li>
+          </ol>
+        </section>
+
+        <section id="pricing" aria-labelledby="pricing-heading">
+          <div className="frame section split">
+            <div>
+              <h2 id="pricing-heading">What goes into <br />your quote?</h2>
+              <p>Our demo starts at RM600 a year. A deep fryer adds RM120, and a team of six or more adds RM80.</p>
+              <p>Take a café in a concrete building with three staff, a deep fryer and RM400,000 in annual revenue. Only the fryer adds to the base price.</p>
+              <a href="#example">Try this example</a>
+            </div>
+            <div className="bill">
+              <img src="/static/landing/mark.svg" alt="" width="34" height="34" loading="lazy" />
+              <h3>Sample quote</h3>
+              <dl>
+                <dt>Base premium</dt><dd>RM600</dd>
+                <dt>Deep fryer</dt><dd>RM120</dd>
+                <dt>Team of three</dt><dd>RM0</dd>
+                <dt>Annual total</dt><dd>RM720</dd>
+              </dl>
+              <small>Simulated prices for this example</small>
+            </div>
+          </div>
+        </section>
+
+        <section className="frame section split" id="faq" aria-labelledby="faq-heading">
+          <h2 id="faq-heading">Frequently asked <br />questions</h2>
+          <div className="questions">
+            <details>
+              <summary>When does an underwriter review my café?</summary>
+              <p>If you use a deep fryer in a wooden building or your annual revenue exceeds RM1,000,000, an underwriter reviews your application before you get a price.</p>
+            </details>
+            <details>
+              <summary>What happens after a review?</summary>
+              <p>The underwriter can offer a price or decline the application. You’ll see their note with the decision. If you receive an offer, you’ll need to accept the price before trying the simulated purchase.</p>
+            </details>
+            <details>
+              <summary>How do I find a previous quote?</summary>
+              <p>Open <a href="#reopen" aria-haspopup="dialog">My quotes</a> and enter your application number. You can also select a recent application on this device.</p>
+            </details>
+            <details>
+              <summary>Can I buy a real policy here?</summary>
+              <p>No. Café Cover is a hackathon demo. The rates are fictional, no money changes hands and no insurance policy is issued.</p>
+            </details>
+          </div>
+        </section>
+      </main>
+      <footer>
+        <div className="frame">
+          <Brand size={36} />
+          <small>Demo only. All prices and purchases are simulated.</small>
+          <a href="/underwriter">Underwriters</a>
+          <a href="#formCard" className="cta">Get your quote</a>
+        </div>
+      </footer>
+      {lookup && <MyQuotes onClose={onClose} onOpen={onOpen} />}
     </div>
   );
 }

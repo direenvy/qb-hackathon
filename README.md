@@ -49,10 +49,11 @@ review referrals and see past decisions. You can also open the
 [dashboard directly](http://localhost:5173/underwriter). In an empty
 workspace, **Load demo cases** saves six example quotes to the local database.
 
-The app opens on a landing page with two doors: start a quote, or reopen one
-by number. The second is not decoration — a referred customer is told to come
-back for the underwriter's decision, and with no login, the quote number and
-the recent list are the only way back.
+On the illustrated home page, choose **Get your quote** to use the existing
+questionnaire, or **Try this example** under Pricing to load the RM720 example.
+**My quotes** opens a saved application by number or from the five most recent
+quotes on this device. The footer's **Underwriters** link goes straight to the
+dashboard.
 
 ## How to run it
 
