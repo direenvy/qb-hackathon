@@ -302,6 +302,11 @@ function Result({ quote, onChange }) {
           <h2 className="display mt-6 text-[61px]">{money(quote.payable_price)}</h2>
           <p className="text-[16px] text-slate">a year</p>
 
+          {/* A quote an underwriter priced has no automatic factors - it was
+              referred before pricing ran - so there is nothing to itemise and
+              the panel would draw empty. Their note explains the price
+              instead, and it is right below this. */}
+          {quote.factors?.length > 0 && (
           <div className="mt-7 rounded-[10px] bg-fog p-6">
             <p className="text-sm font-semibold text-charcoal">Why this price</p>
             <ul className="mt-3 space-y-2">
@@ -313,6 +318,7 @@ function Result({ quote, onChange }) {
               ))}
             </ul>
           </div>
+          )}
         </>
       )}
 
