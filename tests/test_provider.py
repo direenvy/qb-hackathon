@@ -18,7 +18,6 @@ import pytest
 
 from app import llm
 
-
 # --- provider selection ---------------------------------------------------
 
 def test_no_keys_means_stub(monkeypatch):

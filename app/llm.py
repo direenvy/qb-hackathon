@@ -215,7 +215,9 @@ def parse_response(text: str, model: str) -> Triage:
     try:
         data = json.loads(candidate)
         if not isinstance(data, dict):
-            raise ValueError("not an object")
+            # ValueError, not TypeError, so the one `except` below catches both
+            # this and a JSONDecodeError. The caller does not care which.
+            raise ValueError("not an object")  # noqa: TRY004
     except (json.JSONDecodeError, ValueError):
         return Triage(
             category="NEEDS_INFO",
@@ -323,7 +325,7 @@ def classify_and_draft(body: str) -> Triage:
     for model in chain:
         try:
             return backend(body, model)
-        except BaseException as exc:  # noqa: BLE001
+        except BaseException as exc:
             if not _is_transient(exc):
                 raise
             last = exc

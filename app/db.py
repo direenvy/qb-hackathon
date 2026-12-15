@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Iterator
 
 APP_DIR = Path(__file__).resolve().parent
 SCHEMA_PATH = APP_DIR / "schema.sql"
@@ -24,7 +24,7 @@ DB_PATH = os.environ.get("DB_PATH", str(APP_DIR.parent / "data.db"))
 def now() -> str:
     """UTC, ISO-8601, seconds precision. One format everywhere, so sorting a
     text column is the same as sorting by time."""
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def connect(db_path: str | None = None) -> sqlite3.Connection:
