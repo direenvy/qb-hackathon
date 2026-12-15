@@ -38,6 +38,8 @@ body { background: var(--color-paper); color: var(--color-charcoal); }
 
 .btn {
   border-radius: 9999px;
+  /* A pill that wraps becomes a circle. Keep the label on one line. */
+  white-space: nowrap;
   padding: 11px 24px;
   font-weight: 500;
   font-size: 16px;
