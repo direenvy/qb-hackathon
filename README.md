@@ -60,6 +60,10 @@ python -m venv .venv
 .venv/Scripts/python -m uvicorn app.main:app --port 8000
 ```
 
+`requirements.txt` has no AI packages in it. Nothing in the quote path calls a
+model, so setup needs no API key and no large dependency tree. The optional
+free-text form-fill layer needs `requirements-ai.txt`.
+
 **Frontend** (port 5173):
 ```bash
 cd frontend
