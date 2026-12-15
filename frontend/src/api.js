@@ -40,10 +40,13 @@ export const api = {
   referrals: () => call("/api/quotes?status=REFERRED"),
   decide: (id, body) =>
     call(`/api/quotes/${id}/decide`, { method: "POST", body: JSON.stringify(body) }),
-  buy: (id) => call(`/api/quotes/${id}/buy`, { method: "POST" }),
+  buy: (id, accepted = false) => call(`/api/quotes/${id}/buy`, {
+    method: "POST", body: JSON.stringify({ accepted }),
+  }),
+  reject: (id) => call(`/api/quotes/${id}/reject`, { method: "POST" }),
   rules: () => call("/api/rules"),
-  extract: (text) =>
-    call("/api/extract", { method: "POST", body: JSON.stringify({ text }) }),
+  extract: (text, full = false) =>
+    call("/api/extract", { method: "POST", body: JSON.stringify({ text, full }) }),
 };
 
 export const money = (n) =>

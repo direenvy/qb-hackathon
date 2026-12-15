@@ -16,6 +16,7 @@
   let decisions = false;
   let loading = false;
   let selected;
+  const requestedCase = new URLSearchParams(location.search).get("application");
   // Direct FastAPI visits use the React dev server for the customer page.
   // Through Vite's proxy, keep the current origin (including its port).
   const customer = new URL("/", location.href);
@@ -38,13 +39,13 @@
     const stamp = new Date(decisions ? q.decided_at : q.created_at);
     const action = pending(q) ? "Review" : "View";
     const facts = decisions
-      ? `<td class="note"><span>${esc(q.note)}</span></td><td class="amount">${q.final_price == null ? "—" : money(q.final_price)}</td>`
+      ? `<td class="note"><span>${esc(q.note || "Accepted at the suggested premium")}</span></td><td class="amount">${q.final_price == null ? "—" : money(q.final_price)}</td>`
       : `<td class="amount">${money(q.annual_revenue)}</td>
         <td class="compact">${q.staff_count}</td><td class="compact">${q.has_fryer ? "Yes" : "No"}</td>`;
     return `<tr>
       <th scope="row"><div class="identity">
         <span class="shop ${esc(q.building_type)}" aria-hidden="true"></span>
-        <div>#${String(q.id).padStart(4, "0")}<small>${esc(q.building_type)}</small></div>
+        <div>#${String(q.id).padStart(4, "0")}<small>${esc(q.answers ? rules.tariff.questions.business_type.choices[q.answers.business_type] + " · " + q.building_type : q.building_type)}</small></div>
       </div></th>
       <td class="stamp">${date.format(stamp)}<small>${time.format(stamp)}</small></td>
       ${facts}
@@ -65,7 +66,9 @@
       if (decisions && !q.decided_at) return false;
       if (status.value && status.value !== q.status) return false;
       if (/^#?\d+$/.test(query)) return q.id === Number(query.replace(/^#/, ""));
-      return q.building_type.toLowerCase().includes(query);
+      return q.building_type.toLowerCase().includes(query) ||
+        q.answers?.business_type.includes(query) ||
+        (q.answers && rules.tariff.questions.construction.choices[q.building_type].toLowerCase().includes(query));
     });
     const byTime = decisions ? "decided_at" : "created_at";
     matches.sort((a, b) => {
@@ -86,8 +89,8 @@
         message("No decisions yet", "Completed reviews will appear here with the note sent to the customer.",
           '<a href="#overview">Return to applications</a>');
       } else {
-        message("No applications yet", "Start a customer quote or save the six valid demo cases to this workspace. Two need review.",
-          `<button type="button" id="seed" class="primary">Load demo cases</button> <a href="${esc(customer.href)}">Start a quote</a>`);
+        message("No applications yet", "Start a quote or try four businesses from the full questionnaire. Two need review.",
+          `<button type="button" id="seed" class="primary">Load demo cases</button> <a href="${esc(customer.href)}#formCard">Start a quote</a>`);
       }
       return;
     }
@@ -117,7 +120,7 @@
       else a.removeAttribute("aria-current");
     });
     el("list-title").textContent = decisions ? "Decision history" : "Applications";
-    const options = decisions ? ["OFFERED", "DECLINED", "BOUND"] : Object.keys(labels);
+    const options = decisions ? ["OFFERED", "DECLINED", "BOUND", "REJECTED", "EXPIRED"] : Object.keys(labels);
     status.replaceChildren(new Option("All statuses", ""), ...options.map(key => new Option(labels[key], key)));
     sort.options[0].hidden = decisions;
     sort.options[0].disabled = decisions;
@@ -150,7 +153,7 @@
     if (seed) {
       records.textContent = "Saving demo applications…";
       try {
-        const cases = await api("GET", "/api/demo-cases");
+        const cases = rules.tariff.examples.map((example) => example.answers);
         for (const answers of cases) {
           await api("POST", "/api/quotes", answers);
         }
@@ -201,14 +204,16 @@
   });
   el("guide-button").onclick = () => {
     el("rates").innerHTML = `
-      <p>Annual demo premiums in Malaysian ringgit</p>
+      ${tariffUI.guide(rules.tariff)}
+      <details><summary>Four-question demo rates</summary>
       <dl><dt>Base premium</dt><dd>${money(rules.base_premium)}</dd>
         <dt>Deep fryer</dt><dd>+${money(rules.fryer_loading)}</dd>
         <dt>${rules.large_team_from} or more staff</dt><dd>+${money(rules.large_team_loading)}</dd></dl>
       <h3>When to review</h3>
       <p>A wooden building with a deep fryer or annual revenue above ${money(rules.revenue_referral_above)} requires an underwriter’s decision before a price is offered.</p>
-      <small>Rulebook ${esc(rules.rule_version)} · Fictional rates</small>`;
+      <small>Rulebook ${esc(rules.rule_version)} · Fictional rates</small></details>`;
     el("guide").showModal();
+    el("guide").scrollTop = 0;
   };
   el("guide").querySelector("button").onclick = () => el("guide").close();
   search.oninput = status.onchange = sort.onchange = reset;
@@ -230,6 +235,12 @@
     message("Connect to the demo", "The application queue needs the local server.",
       '<a href="http://127.0.0.1:8000/underwriter">Open the dashboard</a>');
   } else {
-    load();
+    load().then(() => {
+      if (!rules || !/^\d+$/.test(requestedCase)) return;
+      selected = requestedCase;
+      search.value = requestedCase;
+      reset();
+      openCase(requestedCase, rules, updateCase);
+    });
   }
 })();

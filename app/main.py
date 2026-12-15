@@ -18,7 +18,7 @@ Two rules run through all of it:
 from __future__ import annotations
 
 import json
-import sqlite3
+from collections import Counter
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -26,18 +26,15 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from . import db, env, extract, pricing
+from . import cases, db, env, extract, pricing, questionnaire, tariff
+from .questionnaire import Questionnaire
 
 # Before anything reads a key.
 env.load()
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
-
-# A quote may be bought only from one of these.
-BUYABLE = {"QUOTED", "OFFERED"}
-TERMINAL = {"BOUND", "DECLINED"}
 
 
 @asynccontextmanager
@@ -65,198 +62,110 @@ app.add_middleware(
 # --- request bodies -------------------------------------------------------
 
 class Answers(BaseModel):
+    """Only the original four-field payload may use the quick demo rules."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     building_type: str
-    staff_count: int = Field(ge=0)
+    staff_count: int = Field(ge=1, le=2**53 - 1)
     # Required, with no default: see the note in pricing._clean. An
     # omitted fryer answer must be a 422, not a quote.
     has_fryer: bool
     annual_revenue: float = Field(ge=0)
 
 
-class Decision(BaseModel):
-    action: str                      # accept | decline | counter
-    price: float | None = None       # required for counter
-    note: str = Field(min_length=1)  # always required: the customer sees it
-    actor: str = "underwriter"
-
-
-# --- helpers --------------------------------------------------------------
-
-def _allowed_actions(status: str) -> list[str]:
-    if status == "REFERRED":
-        return ["decide"]
-    if status in BUYABLE:
-        return ["buy"]
-    return []
-
-
-def _row(row: sqlite3.Row) -> dict:
-    q = dict(row)
-    q["has_fryer"] = bool(q["has_fryer"])
-    q["factors"] = json.loads(q["factors"]) if q["factors"] else []
-    q["referral_reasons"] = (
-        json.loads(q["referral_reasons"]) if q["referral_reasons"] else []
-    )
-    # What the customer actually pays: the underwriter's price wins if there is
-    # one. Computed here so neither interface has to know the precedence.
-    q["payable_price"] = q["final_price"] if q["final_price"] is not None else q["quoted_price"]
-    q["allowedActions"] = _allowed_actions(q["status"])
-    return q
-
-
-def _load(conn: sqlite3.Connection, quote_id: int) -> sqlite3.Row:
-    row = conn.execute("select * from quote where id = ?", (quote_id,)).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="No such quote")
-    return row
-
-
-def _conflict(status: str, message: str) -> HTTPException:
-    """409, with what you *can* do - so a second tab can recover instead of
-    just showing an error."""
-    return HTTPException(
-        status_code=409,
-        detail={"message": message, "allowedActions": _allowed_actions(status)},
-    )
-
-
 # --- endpoints ------------------------------------------------------------
 
 @app.post("/api/quotes", status_code=201)
-def create_quote(answers: Answers) -> dict:
-    try:
-        result = pricing.assess(answers.model_dump())
-    except pricing.InvalidAnswers as exc:
-        # The rules refused it. That is a bad request, not a server fault.
-        raise HTTPException(status_code=422, detail=str(exc)) from None
-
-    status = "QUOTED" if result.outcome == "QUOTE" else "REFERRED"
-
+def create_quote(answers: Questionnaire | Answers) -> dict:
     with db.session() as conn:
-        cur = conn.execute(
-            "insert into quote (created_at, building_type, staff_count,"
-            " has_fryer, annual_revenue, status, rule_version, quoted_price,"
-            " factors, referral_reasons)"
-            " values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                db.now(), answers.building_type, answers.staff_count,
-                int(answers.has_fryer), answers.annual_revenue, status,
-                result.rule_version, result.price,
-                json.dumps([f.__dict__ for f in result.factors]),
-                json.dumps(result.referral_reasons) if result.referral_reasons else None,
-            ),
-        )
-        quote_id = int(cur.lastrowid)
-        db.record_event(
-            conn, quote_id, status, f"rules:{result.rule_version}",
-            f"RM{result.price:,.2f}" if result.price is not None
-            else "; ".join(result.referral_reasons),
-        )
-        return _row(_load(conn, quote_id))
+        return cases.create(conn, answers)
+
+
+@app.post("/api/underwriter/quotes/{quote_id}/preview")
+def preview(quote_id: int, payload: cases.Decision) -> dict:
+    with db.session() as conn:
+        return cases.evaluate(cases.load(conn, quote_id, reviewer=True), payload)
 
 
 @app.post("/api/quotes/{quote_id}/decide")
-def decide(quote_id: int, payload: Decision) -> dict:
-    action = payload.action.strip().lower()
-    if action not in ("accept", "decline", "counter"):
-        raise HTTPException(status_code=422, detail="action must be accept, decline or counter")
-    if action == "counter" and (payload.price is None or payload.price <= 0):
-        raise HTTPException(status_code=422, detail="a counter needs a price above zero")
-
+def decide(quote_id: int, payload: cases.Decision) -> dict:
     with db.session() as conn:
-        row = _load(conn, quote_id)
-        if row["status"] != "REFERRED":
-            raise _conflict(
-                row["status"],
-                f"Only a referred quote can be decided, and this one is {row['status']}",
-            )
+        # Acquire the writer slot before checking status. A second reviewer
+        # must see the committed decision, even on simultaneous submissions.
+        conn.execute("begin immediate")
+        return cases.decide(conn, quote_id, payload)
 
-        if action == "decline":
-            status, final_price = "DECLINED", None
-        else:
-            # Accept confirms the referred case at a price the underwriter sets;
-            # counter is the same move with a different number. Either way the
-            # customer must still choose to buy.
-            status, final_price = "OFFERED", payload.price
 
-        if action == "accept" and final_price is None:
-            raise HTTPException(
-                status_code=422,
-                detail="accepting a referred quote needs the price to offer",
-            )
-
-        conn.execute(
-            "update quote set status = ?, decided_at = ?, decided_by = ?,"
-            " final_price = ?, note = ? where id = ?",
-            (status, db.now(), payload.actor, final_price, payload.note, quote_id),
-        )
-        db.record_event(
-            conn, quote_id, action.upper(), payload.actor,
-            f"RM{final_price:,.2f} - {payload.note}" if final_price is not None
-            else payload.note,
-        )
-        return _row(_load(conn, quote_id))
+class Purchase(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    accepted: bool
 
 
 @app.post("/api/quotes/{quote_id}/buy")
-def buy(quote_id: int) -> dict:
-    """SIMULATED. Records intent; no payment is taken and none is integrated."""
+def buy(quote_id: int, payload: Purchase | None = None) -> dict:
+    """Simulate a purchase only while the offer is valid."""
     with db.session() as conn:
-        row = _load(conn, quote_id)
-        if row["status"] not in BUYABLE:
-            raise _conflict(
-                row["status"],
-                "A quote can only be bought while it has a valid offer, and "
-                f"this one is {row['status']}",
-            )
-
-        price = row["final_price"] if row["final_price"] is not None else row["quoted_price"]
+        conn.execute("begin immediate")
+        q = cases.load(conn, quote_id)
+        cases.require_action(q, "buy")
+        if "decision" in q and not (payload and payload.accepted):
+            raise HTTPException(422, "Accept the underwriter's price and any conditions first.")
+        price = q["payable_price"]
         if price is None:
-            # Belt and braces: a referred row should never reach here.
-            raise _conflict(row["status"], "There is no price on this quote to buy")
-
-        conn.execute(
-            "update quote set status = 'BOUND', bought_at = ? where id = ?",
-            (db.now(), quote_id),
-        )
+            raise HTTPException(409, "There is no price on this quote to buy.")
+        conn.execute("update quote set status = 'BOUND', bought_at = ? where id = ?",
+                     (db.now(), quote_id))
+        if "decision" in q:
+            db.record_event(conn, quote_id, "ACCEPTED", "customer", "Accepted price and terms.")
         db.record_event(conn, quote_id, "BOUND", "customer", f"RM{price:,.2f} (simulated)")
-        return _row(_load(conn, quote_id))
+        return cases.load(conn, quote_id)
+
+
+@app.post("/api/quotes/{quote_id}/reject")
+def reject(quote_id: int) -> dict:
+    with db.session() as conn:
+        conn.execute("begin immediate")
+        q = cases.load(conn, quote_id)
+        cases.require_action(q, "reject")
+        conn.execute("update quote set status = 'REJECTED' where id = ?", (quote_id,))
+        db.record_event(conn, quote_id, "REJECTED", "customer", "Rejected the offer.")
+        return cases.load(conn, quote_id)
 
 
 @app.get("/api/quotes")
 def list_quotes(status: str | None = None) -> dict:
     with db.session() as conn:
+        # Derive expiry without mutating the database on a GET.
+        quotes = [cases.row(r) for r in conn.execute(cases.SELECT + " order by q.id desc")]
+        counts = Counter(q["status"] for q in quotes)
         if status:
-            rows = conn.execute(
-                "select * from quote where status = ? order by id desc",
-                (status.upper(),),
-            ).fetchall()
-        else:
-            rows = conn.execute("select * from quote order by id desc").fetchall()
-
-        counts = {
-            r["status"]: r["n"] for r in conn.execute(
-                "select status, count(*) as n from quote group by status"
-            ).fetchall()
-        }
-        return {"asOf": db.now(), "counts": counts,
-                "quotes": [_row(r) for r in rows]}
+            quotes = [q for q in quotes if q["status"] == status.upper()]
+        return {"asOf": db.now(), "counts": counts, "quotes": quotes}
 
 
-@app.get("/api/quotes/{quote_id}")
-def get_quote(quote_id: int) -> dict:
+def _detail(quote_id: int, *, reviewer: bool) -> dict:
     with db.session() as conn:
-        quote = _row(_load(conn, quote_id))
+        quote = cases.load(conn, quote_id, reviewer=reviewer)
         quote["events"] = [
             dict(r) for r in conn.execute(
-                "select * from quote_event where quote_id = ? order by id",
-                (quote_id,),
-            ).fetchall()
+                "select * from quote_event where quote_id = ? order by id", (quote_id,)
+            )
         ]
         return quote
 
 
+@app.get("/api/quotes/{quote_id}")
+def get_quote(quote_id: int) -> dict:
+    return _detail(quote_id, reviewer=False)
+
+
+@app.get("/api/underwriter/quotes/{quote_id}")
+def review_quote(quote_id: int) -> dict:
+    return _detail(quote_id, reviewer=True)
+
+
 class Description(BaseModel):
+    full: bool = False
     text: str = Field(min_length=1, max_length=2000)
 
 
@@ -272,10 +181,12 @@ def extract_from_text(payload: Description) -> dict:
     down degrades to "the shortcut didn't work", never to a broken page.
     """
     try:
+        if payload.full:
+            return extract.extract_answers(payload.text, full=True)
         return extract.extract_answers(payload.text)
     except BaseException as exc:  # noqa: BLE001
         return {
-            "answers": {}, "missing": list(extract.FIELDS), "model": None,
+            "answers": {}, "missing": list(questionnaire.QUESTIONS if payload.full else extract.FIELDS), "model": None,
             "note": f"Could not read that automatically ({type(exc).__name__}). "
                     "Please fill the form in yourself.",
         }
@@ -286,6 +197,10 @@ def rules() -> dict:
     """What the rules currently are. Lets the interface show "why this price"
     honestly, and lets a judge see the numbers are fictional."""
     return {
+        "tariff": {
+            **questionnaire.guide(),
+            "examples": json.loads((STATIC_DIR.parent / "fixtures" / "tariff_cases.json").read_text(encoding="utf-8")),
+        },
         "rule_version": pricing.RULE_VERSION,
         "base_premium": pricing.BASE_PREMIUM,
         "fryer_loading": pricing.FRYER_LOADING,
@@ -298,7 +213,7 @@ def rules() -> dict:
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "rule_version": pricing.RULE_VERSION}
+    return {"ok": True, "rule_version": tariff.RULE_VERSION}
 
 
 @app.get("/")

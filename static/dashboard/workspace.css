@@ -153,7 +153,7 @@ tbody tr:hover, tbody tr:focus-within { background: #f5f8f3; }
   mix-blend-mode: multiply;
 }
 .shop.brick { background-position: right; }
-.shop.concrete { background-position: center; }
+.shop.mixed, .shop.concrete { background-position: center; }
 .amount { font-weight: 550; overflow-wrap: anywhere; }
 .stamp { font-size: 14px; white-space: nowrap; }
 .note { width: 30%; max-width: 26vw; }
@@ -174,7 +174,7 @@ tbody tr:hover, tbody tr:focus-within { background: #f5f8f3; }
 .REFERRED { background: #fff0d4; color: #804700; }
 .REFERRED::before { background: #da8a16; }
 .OFFERED { background: #e9effa; color: #304e85; }
-.DECLINED { background: #f9e8e5; color: #953726; }
+.REJECTED, .EXPIRED, .DECLINED { background: #f9e8e5; color: #953726; }
 .BOUND { background: #e9efee; color: #304d47; }
 .open { text-align: right; }
 .open button { min-width: 104px; font-size: 14px; padding: 10px 16px; border-radius: 24px; }
@@ -194,7 +194,9 @@ footer { font-size: 13px; padding: 30px 0; }
 #guide {
   background: var(--paper);
   color: var(--ink);
-  width: min(94%, 480px);
+  width: min(94%, 620px);
+  max-height: 90dvh;
+  overflow-wrap: anywhere;
   max-width: none;
   border: 0;
   border-radius: 18px;
@@ -295,3 +297,19 @@ footer { font-size: 13px; padding: 30px 0; }
   .controls select { padding-left: 8px; }
   .stamp small { display: block; margin-left: 0; }
 }
+
+#guide .guide-heading {
+  position: sticky;
+  top: calc(-1 * clamp(20px, 4vw, 32px));
+  padding-block: 10px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+#rates h3 { margin-top: 20px; }
+#rates ul { padding-left: 20px; }
+#rates li { padding: 4px 0; }
+#rates details { border-block: 1px solid var(--line); }
+#rates details + details { border-top: 0; }
+#rates summary { cursor: pointer; padding: 14px 0; font-weight: 680; }
+#rates details p:last-child { margin-bottom: 16px; }
+#rates > p + details { margin-top: 18px; }

@@ -66,7 +66,13 @@ export default function UnderwriterView() {
       </section>
 
       <section>
-        {selected ? (
+        {selected?.answers ? (
+          <div className="rounded-[28px] bg-paper p-6">
+            <h2 className="text-xl font-bold">Application #{selected.id}</h2>
+            <p className="mt-3">Review all ten answers, the referral reasons and the permitted price range in the dashboard.</p>
+            <a className="btn btn-primary mt-4 inline-flex" href={`/underwriter?application=${selected.id}`}>Review application</a>
+          </div>
+        ) : selected ? (
           <Decide quote={selected} onDone={() => { setSelected(null); load(); }} />
         ) : (
           <div className="rounded-[28px] bg-paper p-10 text-slate">

@@ -165,3 +165,13 @@ The approved brief asked Codex to improve the referral queue with the Wise refer
 ### 2026-12-15 · Illustrated landing page
 
 The team asked Codex to bring the illustrated storefront into the React app. The page reuses the original artwork and local fonts. The quote buttons use the current React questionnaire and its example data, so the optional description field, manual entry and underwriter review share one workflow. A walkthrough with a temporary database covered quoting, reopening an offer from the dashboard and accepting it. A 320px check exposed overflow in the quote result, so the form rows now stack and the price scales on narrow screens.
+
+### 2026-12-15 · Full questionnaire and underwriting
+
+The team asked Codex to connect the ten-question form and dashboard to the
+two supplied rule sheets. The Python engine owns pricing, referrals and
+decisions. A preview uses the saved assessment without recording a decision.
+The first check found that the safety discount cap could count as extra risk.
+A regression test now verifies the exact 100% boundary with all safety options.
+Playwright exercised the full form, the original quick demo and the conditional
+Restaurant C offer in Chromium, Firefox and WebKit using temporary data.

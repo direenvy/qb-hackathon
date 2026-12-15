@@ -1,4 +1,23 @@
-# Demo script — two paths, exact inputs
+# Café Cover demo
+
+Open [Get your quote](http://localhost:5173/#formCard). Under **Demo cases**,
+choose one of the four full questionnaires and click **Get my price**.
+
+- The brick café totals RM134.29. The bakery totals RM693.32 at exactly +100% in increases.
+- Restaurant C needs review for both timber with a fryer and combined increases.
+  Open **Underwriter → Open dashboard**, search by the application number and
+  choose **Review**. Check the RM2,111.50 suggestion, choose **With conditions**,
+  enter 20, choose **Unusual cooking or equipment**, select the hood condition
+  and add a note. Preview the RM2,746.50 total, then send the offer. Open
+  **Customer view → My quotes** and accept the terms to simulate a purchase,
+  or reject the offer.
+- The RM10 million restaurant triggers all seven rules. Enter a rate of 0.184%
+  and a note to preview an annual total of RM19,882.00.
+
+## Original four-question demo
+
+Choose **Try this example** on the homepage or select a four-question example
+under **Demo cases** to follow the two original paths below.
 
 Both paths start at <http://localhost:5173> with the backend on port 8000.
 Click **Start again** between runs to clear the saved quote.

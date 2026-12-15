@@ -21,8 +21,11 @@ from __future__ import annotations
 import json
 import re
 
+from pydantic import ValidationError
+
 from . import llm
 from .pricing import BUILDING_TYPES
+from .questionnaire import QUESTIONS, Questionnaire
 
 FIELDS = ("building_type", "staff_count", "has_fryer", "annual_revenue")
 
@@ -54,7 +57,7 @@ def _as_bool(value):
     return None
 
 
-def parse_extraction(text: str) -> dict:
+def parse_extraction(text: str, *, full=False) -> dict:
     """Pull answers out of whatever the model said, keeping only fields that
     are present AND valid. An unusable value is dropped, not corrected - the
     human is going to see the gap and fill it."""
@@ -74,6 +77,19 @@ def parse_extraction(text: str) -> dict:
         return {}
     if not isinstance(data, dict):
         return {}
+
+    if full:
+        # Only return recognised, valid suggestions. Missing fields stay blank.
+        proposed = {k: data[k] for k in QUESTIONS if k in data}
+        for key, value in proposed.items():
+            if isinstance(value, str):
+                proposed[key] = value.strip().lower().replace("é", "e")
+        try:
+            return Questionnaire.model_validate(proposed).model_dump()
+        except ValidationError as exc:
+            for error in exc.errors():
+                proposed.pop(error["loc"][0], None)
+            return proposed
 
     answers: dict = {}
 
@@ -104,21 +120,31 @@ def parse_extraction(text: str) -> dict:
     return answers
 
 
-def extract_answers(description: str) -> dict:
+def extract_answers(description: str, *, full=False) -> dict:
     """Returns {"answers": {...}, "missing": [...], "model": "..."}.
 
     Never raises on a bad extraction: an empty answer set with everything
     listed as missing is a perfectly good outcome - the customer just fills
     the form in themselves, which is what they would have done anyway.
     """
+    fields = QUESTIONS if full else FIELDS
     provider = llm.active_provider()
     if provider == "stub":
         # No key: the feature is simply unavailable. The form still works.
-        return {"answers": {}, "missing": list(FIELDS), "model": "stub",
+        return {"answers": {}, "missing": list(fields), "model": "stub",
                 "note": "No API key set, so the form was not filled in."}
 
     backend = {"claude": llm._claude_raw, "gemini": llm._gemini_raw}[provider]
-    prompt = PROMPT.format(buildings=", ".join(BUILDING_TYPES))
+    if full:
+        prompt = (
+            "Fill only explicitly described answers. Return a JSON object using field names "
+            "and choice keys from this questionnaire. Omit unknowns. Use an array for "
+            "safety_equipment, empty only if explicitly none. Use numbers for amounts in RM "
+            "and whole numbers for counts. No cooking is distinct from cooking without a "
+            "fryer. Do not give prices or decisions. " + json.dumps(QUESTIONS)
+        )
+    else:
+        prompt = PROMPT.format(buildings=", ".join(BUILDING_TYPES))
 
     model_used = None
     last = None
@@ -134,9 +160,9 @@ def extract_answers(description: str) -> dict:
     else:
         raise last
 
-    answers = parse_extraction(text)
+    answers = parse_extraction(text, full=full)
     return {
         "answers": answers,
-        "missing": [f for f in FIELDS if f not in answers],
+        "missing": [f for f in fields if f not in answers],
         "model": model_used,
     }

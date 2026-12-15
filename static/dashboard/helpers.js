@@ -27,7 +27,7 @@ function errorText(detail) {
 const money = (n) => "RM" + Number(n).toLocaleString("en-MY", { maximumFractionDigits: 2 });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const STATUS_LABEL = { QUOTED: "Quoted", REFERRED: "In review", OFFERED: "Offer ready", DECLINED: "Declined", BOUND: "Bought" };
+const STATUS_LABEL = { QUOTED: "Quoted", REFERRED: "In review", OFFERED: "Offer ready", DECLINED: "Declined", BOUND: "Bought", REJECTED: "Rejected", EXPIRED: "Expired" };
 
 const answersHtml = (q) => `<dl>
   <dt>Building</dt><dd>${esc(q.building_type)}</dd>

@@ -40,3 +40,28 @@ building / ID      submitted   revenue   staff   fryer   status   review
 ```
 
 Primary [Wise via Refero](https://styles.refero.design/style/367c0c6e-73a7-441c-a8ff-91d139ac60dc) for emphasis, secondary [Linear](https://linear.app/docs/triage) for density. Omit their marks, proprietary fonts and arrangements. Checked banned list. No chart, decorative statistics, nested cards or generic stack of tiles. Inputs use the existing API. No open questions.
+
+## Customer quote form
+
+The café owner starts the same case file the underwriter will review. Use the
+same paper, ink, DM Sans digits and illustrated summary. The shopfront for
+each construction material should match its row in the dashboard. Keep all
+ten questions together and let the owner pick a demo case or describe the
+café without pushing the form below those shortcuts.
+
+```
+logo      Get a quote    My quotes                 Underwriter    role
+[ Get your café quote                                 espresso machine ]
+Business details                     Demo cases       Your quote
+Business type             Location                    Answers completed
+Building material                                     Get my price
+Building age              Cooking                     Start again
+Fire safety equipment                                 Describe your café
+Staff count               Yearly revenue              or saved result
+Equipment and stock       Claims in three years
+```
+
+Stack the form and optional description at tablet widths. Move focus to a
+missing answer or a submitted result. Preserve the answers after an error.
+Only show a price returned by the API. Reserve lime for the current primary
+action and use short press feedback with reduced motion support.
