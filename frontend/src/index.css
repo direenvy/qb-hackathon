@@ -75,3 +75,17 @@ body { background: var(--color-fog); color: var(--color-charcoal); }
   font-size: 12px;
   font-weight: 500;
 }
+
+/* Ported from the Node implementation, which had this and we did not. Keyboard
+   users get a visible ring on every control; the mouse path is unchanged. */
+:focus-visible {
+  outline: 3px solid var(--color-forest-ink);
+  outline-offset: 2px;
+}
+
+/* A disabled control must look disabled, not merely refuse to work. */
+button:disabled {
+  background: var(--color-fog);
+  color: #9a9c99;
+  cursor: not-allowed;
+}

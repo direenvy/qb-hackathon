@@ -1,16 +1,48 @@
 import { useEffect, useState } from "react";
 import { api, money } from "./api.js";
+// The same file the Python tests and the Node implementation both run. The
+// demo chips below load real test cases, so what we show on stage is exactly
+// what CI checks - nobody is typing a lucky number into a form.
+import rulebook from "./rulebook_cases.json";
 
 // The customer's own reference, kept in the browser. Without it, switching
 // tabs or refreshing loses the quote and a referred customer can never come
 // back to read the underwriter's decision - which is half the product.
 const SAVED_QUOTE = "cafecover.quoteId";
 
+// Nothing is pre-answered. A default here is the same mistake has_fryer made
+// on the server: an answer the customer never gave, treated as one they did.
+// Brick was selected for them before this changed.
 const BLANK = {
-  building_type: "brick",
-  staff_count: 3,
-  has_fryer: true,
-  annual_revenue: 400000,
+  building_type: "",
+  staff_count: "",
+  has_fryer: null,
+  annual_revenue: "",
+};
+
+const FIELD = {
+  buildingType: "building_type", staffCount: "staff_count",
+  hasFryer: "has_fryer", annualRevenue: "annual_revenue",
+};
+
+// Colour carries the same meaning as the words. Amber is "a person is
+// looking at this", red is "no", green is "you have a price". Ported from the
+// Node implementation, where every status had its own pill; ours rendered
+// referred, offered and declined in the same two greens.
+const STATUS_TAG = {
+  QUOTED: "bg-linen-mist text-forest-ink",
+  REFERRED: "bg-[#fff4e0] text-[#9a6500]",
+  OFFERED: "bg-linen-mist text-forest-ink",
+  DECLINED: "bg-[#ffebe7] text-[#a8200d]",
+  BOUND: "bg-lime-voltage text-forest-ink",
+};
+
+const STATUS_LABEL = {
+  QUOTED: "Instant quote",
+  REFERRED: "Review required",
+  OFFERED: "Underwriter priced this",
+  DECLINED: "Declined",
+  BOUND: "Covered",
 };
 
 export default function CustomerView() {
@@ -45,9 +77,30 @@ export default function CustomerView() {
     }
   }
 
+  // Say which question is unanswered, in the words the question used. The
+  // server rejects an incomplete submission too, and must keep doing so - but
+  // its message is "Input should be a valid boolean", which is written for
+  // whoever wrote the API, not for someone insuring a café.
+  const missing = () => {
+    if (!answers.building_type) return "Please choose what your building is made of.";
+    if (answers.staff_count === "" || answers.staff_count === null)
+      return "Please tell us how many people work there.";
+    if (answers.has_fryer === null)
+      return "Please answer whether there is a deep fryer on the premises.";
+    if (answers.annual_revenue === "" || answers.annual_revenue === null)
+      return "Please tell us your revenue for the year.";
+    return null;
+  };
+
   const submit = (e) => {
     e.preventDefault();
-    run(() => api.createQuote({ ...answers, annual_revenue: Number(answers.annual_revenue) }));
+    const problem = missing();
+    if (problem) { setError(problem); setQuote(null); return; }
+    run(() => api.createQuote({
+      ...answers,
+      staff_count: Number(answers.staff_count),
+      annual_revenue: Number(answers.annual_revenue),
+    }));
   };
 
   return (
@@ -58,6 +111,8 @@ export default function CustomerView() {
           Four questions. A price in seconds, or a note from an underwriter if
           your café needs a human eye.
         </p>
+
+        <DemoCases onPick={(a) => { setAnswers(a); setQuote(null); setError(null); }} />
 
         <Describe onFilled={(filled) => setAnswers((a) => ({ ...a, ...filled }))} />
 
@@ -73,6 +128,7 @@ export default function CustomerView() {
                   value={answers.building_type}
                   onChange={(e) => set("building_type", e.target.value)}
                 >
+                  <option value="" disabled>Choose…</option>
                   <option value="brick">Brick</option>
                   <option value="concrete">Concrete</option>
                   <option value="wood">Wood</option>
@@ -111,29 +167,34 @@ export default function CustomerView() {
             {/* A switch rather than a checkbox: this single answer is what
                 sends a café to an underwriter, so it should look like a
                 decision, not like small print. */}
-            <button
-              type="button"
-              onClick={() => set("has_fryer", !answers.has_fryer)}
-              className="flex w-full items-center justify-between py-5 text-left"
-            >
+            <div className="flex w-full items-center justify-between gap-6 py-5">
               <span>
                 <span className="block text-[16px] font-medium text-charcoal">Deep fryer on the premises</span>
                 <span className="mt-1 block text-sm text-slate">
-                  {answers.has_fryer ? "Yes — adds a fire loading" : "No"}
+                  {answers.has_fryer === null
+                    ? "Not answered yet — we will not guess"
+                    : answers.has_fryer
+                      ? "Yes — adds a fire loading"
+                      : "No"}
                 </span>
               </span>
-              <span
-                className={`relative h-8 w-14 shrink-0 rounded-full transition ${
-                  answers.has_fryer ? "bg-lime-voltage" : "bg-fog"
-                }`}
-              >
-                <span
-                  className={`absolute top-1 h-6 w-6 rounded-full bg-forest-ink transition-all ${
-                    answers.has_fryer ? "left-7" : "left-1"
-                  }`}
-                />
-              </span>
-            </button>
+              <div className="flex shrink-0 gap-2">
+                {[["Yes", true], ["No", false]].map(([label, value]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => set("has_fryer", value)}
+                    className={`rounded-full px-5 py-2 text-[15px] font-semibold transition ${
+                      answers.has_fryer === value
+                        ? "bg-forest-ink text-lime-voltage"
+                        : "bg-fog text-charcoal hover:bg-linen-mist"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div className="mt-2 rounded-[10px] bg-linen-mist px-5 py-4 text-sm text-forest-ink">
               Demo rates, invented for this prototype. Nothing here is a real
@@ -182,6 +243,7 @@ function Result({ quote, onChange }) {
   const [error, setError] = useState(null);
 
   const referred = quote.status === "REFERRED";
+  const [accepted, setAccepted] = useState(false);
   const canBuy = quote.allowedActions.includes("buy");
 
   async function buy() {
@@ -215,8 +277,8 @@ function Result({ quote, onChange }) {
   return (
     <div className="rounded-[28px] bg-paper p-10 shadow-[rgba(0,0,0,0.08)_0px_6px_20px_0px]">
       <div className="flex items-center gap-3">
-        <span className={`tag ${referred ? "bg-forest-ink text-lime-voltage" : "bg-linen-mist text-forest-ink"}`}>
-          {referred ? "Review required" : "Instant quote"}
+        <span className={`tag ${STATUS_TAG[quote.status] || "bg-linen-mist text-forest-ink"}`}>
+          {STATUS_LABEL[quote.status] || quote.status}
         </span>
         <span className="text-sm text-slate">Quote #{quote.id}</span>
       </div>
@@ -267,9 +329,32 @@ function Result({ quote, onChange }) {
       {error && <p className="mt-5 text-alarm-red">{error}</p>}
 
       {canBuy && (
-        <button className="btn btn-primary mt-7" onClick={buy} disabled={busy}>
-          {busy ? "Working…" : `Buy for ${money(quote.payable_price)}`}
-        </button>
+        <>
+          {/* An underwriter's price is a different number from the one the
+              customer asked for, so buying it is a decision, not a click.
+              Ported from the Node implementation. An instant quote needs no
+              such step - the customer saw that price before they got here. */}
+          {quote.status === "OFFERED" && (
+            <label className="mt-7 flex items-start gap-3 text-[16px] text-charcoal">
+              <input
+                type="checkbox"
+                className="mt-1 h-5 w-5 shrink-0 accent-forest-ink"
+                checked={accepted}
+                onChange={(e) => setAccepted(e.target.checked)}
+              />
+              <span>
+                I accept the underwriter's price of {money(quote.payable_price)}.
+              </span>
+            </label>
+          )}
+          <button
+            className="btn btn-primary mt-5"
+            onClick={buy}
+            disabled={busy || (quote.status === "OFFERED" && !accepted)}
+          >
+            {busy ? "Working…" : `Buy for ${money(quote.payable_price)}`}
+          </button>
+        </>
       )}
 
       {quote.status === "DECLINED" && (
@@ -359,4 +444,46 @@ function Row({ label, children }) {
 
 function Divider() {
   return <div className="h-px bg-fog" />;
+}
+
+
+/* Load a case from the shared rulebook. Ported from the Node implementation,
+   which had the better idea: the demo buttons and the test suite read the same
+   file, so a scenario shown on stage is one CI already checks. If someone
+   changes a rate and forgets a fixture, the demo breaks in front of us rather
+   than quietly disagreeing with the tests. */
+function DemoCases({ onPick }) {
+  const [shown, setShown] = useState(null);
+
+  return (
+    <div className="mt-8">
+      <p className="text-sm font-semibold text-charcoal">
+        Demo cases — the same ones the tests check
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {rulebook.cases.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            className="rounded-full bg-paper px-4 py-2 text-sm font-medium text-forest-ink transition hover:bg-linen-mist"
+            onClick={() => {
+              const answers = { ...BLANK };
+              for (const [k, v] of Object.entries(c.answers)) answers[FIELD[k]] = v;
+              onPick(answers);
+              setShown(c);
+            }}
+          >
+            {c.title}
+          </button>
+        ))}
+      </div>
+      {shown && (
+        <p className="mt-3 text-sm text-slate" aria-live="polite">
+          Expected: <strong className="text-forest-ink">{shown.expect.outcome}</strong>
+          {shown.expect.premium != null && ` at ${money(shown.expect.premium)}`}
+          {shown.expect.outcome === "error" && " — this case leaves a question unanswered on purpose"}
+        </p>
+      )}
+    </div>
+  );
 }
