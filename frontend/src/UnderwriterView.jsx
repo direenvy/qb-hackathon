@@ -32,6 +32,9 @@ export default function UnderwriterView() {
         <p className="mt-2 text-[16px] text-slate">
           {queue.length} waiting for a decision
         </p>
+        <a className="btn btn-primary mt-4 inline-flex" href="/underwriter">
+          Open dashboard
+        </a>
 
         {error && <p className="mt-4 text-alarm-red">{error}</p>}
 

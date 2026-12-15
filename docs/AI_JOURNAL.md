@@ -157,3 +157,7 @@ deliberately.
 - **Commit:** <hash>
 
 <!-- Add new entries below this line, newest last -->
+
+### 2026-12-15 · Underwriter dashboard
+
+The approved brief asked Codex to improve the referral queue with the Wise reference from Refero. Codex built the overview, decision history and case drawer using existing API data, with original illustrated assets. The team can review the [screens and verification notes](dashboard/QC.md). WebKit testing showed that a note field change could interrupt submission. Limiting the button update to changes in the decision selector fixed that interaction.

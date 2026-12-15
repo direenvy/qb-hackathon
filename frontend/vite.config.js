@@ -6,8 +6,11 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
-    // Proxy /api to FastAPI so the browser sees one origin in development.
-    // Belt and braces: the backend also sets CORS, so either route works.
-    proxy: { "/api": "http://127.0.0.1:8000" },
+    // Keep the dashboard, its assets and the React app on the same origin.
+    proxy: {
+      "/api": "http://127.0.0.1:8000",
+      "/underwriter": "http://127.0.0.1:8000",
+      "/static": "http://127.0.0.1:8000",
+    },
   },
 });
