@@ -37,3 +37,4 @@ obj/
 # Local data
 *.sqlite
 *.db
+data/

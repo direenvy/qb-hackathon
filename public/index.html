@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Café Cover · Get a quote</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><h1>☕ Café Cover</h1><a href="/underwriter">Underwriter view →</a></header>
+<main>
+  <section class="card" id="formCard">
+    <h2>Get an instant demo quote</h2>
+    <form id="quoteForm">
+      <label>Building type
+        <select name="buildingType" required>
+          <option value="brick">Brick</option><option value="concrete">Concrete</option>
+          <option value="steel">Steel</option><option value="wood">Wood</option>
+        </select></label>
+      <label>Number of staff <input name="staffCount" type="number" min="1" step="1" value="8" required></label>
+      <label>Deep fryer on site?
+        <select name="hasFryer"><option value="no">No</option><option value="yes">Yes</option></select></label>
+      <label>Annual revenue (USD) <input name="annualRevenue" type="number" min="1" step="1" value="450000" required></label>
+      <div class="row"><button type="submit">Get quote</button><span class="error" id="formError" role="alert"></span></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Reopen an application</h2>
+    <form id="reopenForm" class="row">
+      <input name="id" placeholder="Application ID, e.g. 3F9A12BC" aria-label="Application ID" required>
+      <button class="secondary" type="submit">Open</button>
+    </form>
+    <p class="muted" id="recent"></p>
+  </section>
+
+  <section class="card" id="result" hidden></section>
+</main>
+<script src="/common.js"></script>
+<script>
+const result = document.getElementById("result");
+const RECENT_KEY = "cafecover.recent";
+
+function remember(id) {
+  const ids = [id, ...JSON.parse(localStorage.getItem(RECENT_KEY) || "[]").filter((x) => x !== id)].slice(0, 5);
+  localStorage.setItem(RECENT_KEY, JSON.stringify(ids));
+  renderRecent();
+}
+function renderRecent() {
+  const ids = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+  document.getElementById("recent").innerHTML = ids.length ? "Recent: " + ids.map((i) => `<a href="?id=${i}">${i}</a>`).join(" · ") : "";
+}
+
+function render(app) {
+  history.replaceState(null, "", "?id=" + app.id);
+  remember(app.id);
+  const head = `<div class="row" style="justify-content:space-between"><h2>Application ${app.id}</h2><span class="pill s-${app.status}">${app.status}</span></div>`;
+  let body = "";
+  if (app.status === "quoted") {
+    body = `<p class="price">${money(app.premium)} <span class="muted">/ year</span></p>
+      <div class="row"><button id="buy">Buy (simulated)</button><span class="muted">No payment is taken.</span></div>`;
+  } else if (app.status === "referred") {
+    body = `<div class="notice"><strong>We can't price this instantly.</strong> An underwriter needs to review it because:
+      <ul>${app.rules.map((r) => `<li>${esc(r.reason)}</li>`).join("")}</ul>
+      Come back with ID <strong>${app.id}</strong> to see the decision.</div>
+      <div class="row" style="margin-top:12px"><button disabled title="Buy is disabled while under review">Buy</button><button class="secondary" id="refresh">Check for decision</button></div>`;
+  } else if (app.status === "offered") {
+    const d = app.decision;
+    body = `<div class="notice"><strong>Underwriter decision:</strong> ${d.action === "accept" ? "accepted" : "offered a revised price"}.<br>
+      <span class="muted">Note:</span> ${esc(d.note)}</div>
+      <p class="price">${money(app.premium)} <span class="muted">/ year</span></p>
+      <label class="row" style="font-weight:400"><input type="checkbox" id="acceptOffer"> I accept the underwriter's price of ${money(app.premium)}</label>
+      <div class="row" style="margin-top:8px"><button id="buy" disabled>Buy (simulated)</button></div>`;
+  } else if (app.status === "declined") {
+    body = `<div class="notice"><strong>Declined by underwriter.</strong><br><span class="muted">Reason:</span> ${esc(app.decision.note)}</div>`;
+  } else if (app.status === "purchased") {
+    body = `<p><strong>Purchase recorded</strong> (simulation, no money moved).</p>
+      <dl><dt>Reference</dt><dd>${app.purchase.reference}</dd><dt>Premium</dt><dd>${money(app.purchase.premium)} / year</dd></dl>`;
+  }
+  result.innerHTML = head + answersHtml(app.answers) + `<div style="margin-top:16px">${body}</div><span class="error" id="actError" role="alert"></span>
+    <details style="margin-top:12px"><summary class="muted">History</summary>${historyHtml(app.history)}</details>`;
+  result.hidden = false;
+
+  const buy = document.getElementById("buy");
+  const accept = document.getElementById("acceptOffer");
+  if (accept) accept.onchange = () => (buy.disabled = !accept.checked);
+  if (buy) buy.onclick = async () => {
+    try { render(await api("POST", `/api/applications/${app.id}/purchase`, { acceptOffer: accept ? accept.checked : undefined })); }
+    catch (e) { document.getElementById("actError").textContent = e.message; }
+  };
+  const refresh = document.getElementById("refresh");
+  if (refresh) refresh.onclick = () => load(app.id);
+}
+
+async function load(id) {
+  try { render(await api("GET", "/api/applications/" + encodeURIComponent(id.trim()))); }
+  catch (e) { result.hidden = false; result.innerHTML = `<p class="error">${esc(e.message)}</p>`; }
+}
+
+document.getElementById("quoteForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  document.getElementById("formError").textContent = "";
+  try {
+    render(await api("POST", "/api/applications", {
+      buildingType: f.get("buildingType"), staffCount: Number(f.get("staffCount")),
+      hasFryer: f.get("hasFryer") === "yes", annualRevenue: Number(f.get("annualRevenue")),
+    }));
+  } catch (err) { document.getElementById("formError").textContent = err.message; }
+};
+document.getElementById("reopenForm").onsubmit = (e) => { e.preventDefault(); load(new FormData(e.target).get("id")); };
+
+renderRecent();
+const id = new URLSearchParams(location.search).get("id");
+if (id) load(id);
+</script>
+</body>
+</html>

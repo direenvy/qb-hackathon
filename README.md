@@ -1,81 +1,109 @@
-# <Project Name>
+# Café Cover
 
 > Chubb Hackathon — Team <Team Name>
 
 ## Problem chosen
 
-**Problem <#>: <Problem title>**
+**Problem B: Quote & Buy**
 
-<One or two sentences restating the problem in our own words: who has the pain, and what goes wrong today.>
+A café owner wants an insurance price now, but some applications carry risks a rule set should not price on its own. Today the app either guesses a price it shouldn't, or leaves the customer with no answer.
 
 ## Short description
 
-<What we built, in 2–3 sentences. Lead with the user outcome, not the technology.>
+Café Cover gives eligible cafés an instant, reproducible demo quote they can buy (simulated) in one click. Applications that hit an underwriting rule go to an underwriter, who accepts, offers another price or declines with a note. The customer reopens their application to see the decision and must explicitly accept any price the underwriter sets before buying.
 
 ## Main features
 
 ### Must-have (core flow, working end to end)
-- [ ] <Feature 1>
-- [ ] <Feature 2>
-- [ ] <Feature 3>
+- [x] Quote form: building type, staff count, fryer yes/no, annual revenue
+- [x] Instant, deterministic price for eligible cafés, with a simulated Buy (no payment taken)
+- [x] Referral rules with a clear reason shown to the customer; Buy disabled while under review
+- [x] Underwriter queue showing the submitted answers and the triggered rule
+- [x] Accept / offer another price / decline, each with a required note
+- [x] Customer reopens the application by ID and must explicitly accept the underwriter's price before buying
+- [x] Records persist across refreshes and server restarts
 
 ### Bonus (only once the core is solid)
-- [ ] <Bonus 1>
-- [ ] <Bonus 2>
+- [x] Application history log
+- [x] Recent applications remembered in the browser
+- [ ] Underwriter sign-in
+
+## Underwriting rules
+
+| Rule | Code | Outcome |
+|---|---|---|
+| Wooden building **and** deep fryer | `WOOD_FRYER` | Refer |
+| More than 50 staff | `STAFF_LIMIT` | Refer |
+| Annual revenue above $5,000,000 | `REVENUE_LIMIT` | Refer |
+
+Demo premium (per year): `$400 + $25 × staff + 0.2% × revenue`, then ×1.15 for wood and ×1.25 for a fryer, rounded to whole dollars. Rules and pricing live in [`src/rules.js`](src/rules.js).
 
 ## Demo
 
-- Live / recorded demo: <link or "run locally, see below">
+- Run locally, see below
 - Screenshots: [`docs/screenshots/`](docs/screenshots/)
+
+Demo script:
+1. At `/`, quote a brick café with 8 staff, a fryer and $450,000 revenue, then Buy.
+2. Change only the building to **wood** and quote again: it is referred and Buy is disabled.
+3. At `/underwriter`, offer a revised price with a note.
+4. Back at `/`, reopen the application by its ID, tick to accept the price, and Buy.
+5. Refresh: the record is still there.
 
 ## How to run it
 
 ### Prerequisites
-- <e.g. Node.js 20+ / Python 3.12+>
-- <any API keys: copy `.env.example` to `.env` and fill in>
+- Node.js 20+ (no npm packages needed)
 
 ### Setup
 ```bash
 git clone <repo-url>
-cd <repo>
-cp .env.example .env
-<install command>
+cd qb-hackathon
 ```
 
 ### Run
 ```bash
-<run command>
-# App available at http://localhost:<port>
+npm start
+# Customer: http://localhost:3000   Underwriter: http://localhost:3000/underwriter
 ```
+
+Optional environment variables: `PORT` (default 3000) and `DATA_FILE` (default `data/db.json`).
 
 ### Test
 ```bash
-<test command>
+npm test
 ```
+
+The tests in [`test/acceptance.test.js`](test/acceptance.test.js) cover each PRD acceptance test.
 
 ## Tech stack
 
 | Layer | Choice | Why |
 |---|---|---|
-| Frontend | <…> | <…> |
-| Backend | <…> | <…> |
-| Data | <…> | <…> |
-| Testing | <…> | <…> |
+| Frontend | Plain HTML, CSS and JS in `public/` | Nothing to install or build; two simple pages |
+| Backend | Node.js `http` server (`src/server.js`) | No dependencies, easy to run anywhere |
+| Data | JSON file, written atomically | Survives refreshes and restarts without a database |
+| Testing | `node:test` | Built into Node; tests run against the real HTTP API |
 | CI | GitHub Actions | Runs lint and tests on every push and PR |
 
 More detail is in [`docs/PROJECT_QA.md`](docs/PROJECT_QA.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Known limitations
 
-- <e.g. Data is mocked / seeded, not from a real source>
-- <e.g. Authentication is simplified for the demo>
-- <e.g. Not load tested>
-- <What we would do next with more time>
+- Prices and rules are demo placeholders, not real rates
+- No sign-in: anyone with an application ID can view it, and the underwriter page is open
+- Purchases are simulated; no payment is taken
+- A single JSON file is fine for a demo but not for concurrent production use
+- Next with more time: authentication, an audit trail for underwriters, a real database
 
 ## Repository guide
 
 | Path | What it is |
 |---|---|
+| `src/rules.js` | Validation, referral rules and pricing |
+| `src/server.js` | HTTP API, static files and JSON storage |
+| `public/` | Customer (`index.html`) and underwriter (`underwriter.html`) pages |
+| `test/` | Acceptance tests |
 | `docs/AI_JOURNAL.md` | AI working journal: prompts, and what we accepted, challenged or overrode |
 | `docs/PROJECT_QA.md` | Answers to the 8 judging questions |
 | `docs/ARCHITECTURE.md` | Architecture diagram and decisions |

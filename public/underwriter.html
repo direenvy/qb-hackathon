@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Café Cover · Referral queue</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><h1>Underwriter · Referral queue</h1><a href="/">← Customer view</a></header>
+<main id="queue"><p class="muted">Loading…</p></main>
+<script src="/common.js"></script>
+<script>
+const queue = document.getElementById("queue");
+
+function card(app) {
+  const pending = app.status === "referred";
+  const rules = `<div class="notice"><strong>Triggered rule${app.rules.length > 1 ? "s" : ""}:</strong><ul>${app.rules.map((r) => `<li><code>${r.code}</code> ${esc(r.reason)}</li>`).join("")}</ul></div>`;
+  const decided = app.decision ? `<p><strong>Decision:</strong> ${app.decision.action}${app.decision.premium ? " at " + money(app.decision.premium) : ""}<br><span class="muted">Note:</span> ${esc(app.decision.note)}</p>` : "";
+  const form = pending ? `<form data-id="${app.id}">
+      <label>Premium (USD / year) <input name="premium" type="number" min="1" step="1" value="${app.suggestedPremium}"></label>
+      <span class="muted">Pre-filled with the rate-table price (${money(app.suggestedPremium)}). Confirm it to Accept, or change it to Offer.</span>
+      <label>Note to customer (required) <textarea name="note" rows="2" required></textarea></label>
+      <div class="row">
+        <button name="action" value="accept">Accept</button>
+        <button name="action" value="offer" class="secondary">Offer this price</button>
+        <button name="action" value="decline" class="danger">Decline</button>
+        <span class="error" role="alert"></span>
+      </div></form>` : "";
+  return `<section class="card">
+    <div class="row" style="justify-content:space-between"><h2>${app.id}</h2><span class="pill s-${app.status}">${app.status}</span></div>
+    <p class="muted">Submitted ${new Date(app.createdAt).toLocaleString()}</p>
+    ${answersHtml(app.answers)}<div style="margin-top:12px">${rules}</div>${decided}${form}</section>`;
+}
+
+async function load() {
+  const apps = await api("GET", "/api/referrals");
+  const open = apps.filter((a) => a.status === "referred");
+  const done = apps.filter((a) => a.status !== "referred").reverse();
+  queue.innerHTML = `<h2>Awaiting review (${open.length})</h2>` + (open.map(card).join("") || `<p class="muted">Queue is empty.</p>`)
+    + (done.length ? `<h2>Decided</h2>` + done.map(card).join("") : "");
+  queue.querySelectorAll("form").forEach((f) => f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const action = e.submitter.value, fd = new FormData(f);
+    const err = f.querySelector(".error");
+    if (!fd.get("note").trim()) { err.textContent = "A note is required."; return; }
+    try {
+      await api("POST", `/api/applications/${f.dataset.id}/decision`, { action, note: fd.get("note"), premium: action === "decline" ? undefined : Number(fd.get("premium")) });
+      load();
+    } catch (x) { err.textContent = x.message; }
+  }));
+}
+load();
+</script>
+</body>
+</html>
