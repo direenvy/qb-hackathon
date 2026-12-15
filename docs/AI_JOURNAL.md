@@ -1,23 +1,102 @@
 # AI Working Journal
 
-This journal records how we used AI tools while building the project: what we asked, what we accepted, what we challenged, what we overrode, and why.
+This journal records how we used AI tools while building the project: what we
+asked, what we accepted, what we challenged, what we overrode, and why.
 
-**Tools used:** <e.g. Claude Code (Claude Opus 5.5), GitHub Copilot, ChatGPT>
+**Tools used:** Claude Code (Claude Opus 5)
 
-**How to add an entry:** keep it short, and write it right after the interaction, not at the end of the day. One entry per meaningful decision, not per prompt.
+**How we worked:** the model wrote most of the code. We ran everything it
+wrote. The entries below are the decisions where running it mattered — four of
+the six came from clicking the app or watching a test fail, not from reading
+the diff.
 
-## Summary (fill in before submission)
+## Summary
 
 | | Count | Examples |
 |---|---|---|
-| Accepted as-is | | |
-| Accepted after changes | | |
-| Challenged (asked the AI to justify or reconsider) | | |
-| Overrode or rejected | | |
+| Accepted as-is | ~most of the boilerplate | Vite scaffold, Tailwind theme, FastAPI wiring, JSON serialisation |
+| Accepted after changes | 3 | referral-before-pricing, the RM1m boundary test, the `noqa` with a stated reason |
+| Challenged (asked it to justify or reconsider) | 2 | structured-output mode; asking the AI to audit its own code |
+| Overrode or rejected | 2 | fabricating a commit history; letting a hang stay uncapped |
 
 **Key lessons about working with AI:**
-- <e.g. Good at scaffolding and boilerplate; needed close review on business rules>
-- <…>
+- It is good at shape and bad at consequences. The lifecycle, the endpoints
+  and the styling were right first time; the three real bugs all came from
+  running the thing, not from reading it.
+- An AI asked to review its own code finds plausible problems and misses the
+  actual one. Clicking found all three of ours.
+- The useful prompt is narrow. "Fix this traceback without refactoring
+  working files" produced a fix; "audit our code" produced opinions.
+
+---
+
+## Entries
+
+### 1 — Starting from a pre-built scaffold, and saying so
+**Asked:** for a generic inbound-work skeleton over the weekend, before the
+problems were revealed: SQLite, FastAPI, a four-state lifecycle with a human
+approval step, an audit trail, tests.
+**Accepted.** It saved roughly an hour of database-to-API-to-page wiring.
+**Overrode:** the suggestion to delete its git history and re-init so the code
+looked written on the day. We imported it as one commit that names where it
+came from (`04ded85`) and links the public repo. Everything after that commit
+is work done today. Manufacturing a history would have been both obvious and
+dishonest.
+
+### 2 — Referral is decided before pricing
+**Asked** for a pricing module with the referral rules.
+**Changed it.** The first version priced everything and then marked some cases
+as referred, leaving a price on a row no customer should see. We moved the
+referral check in front of pricing, so a referred quote carries `price = None`
+and there is nothing for the interface to leak.
+**Verified:** `test_wood_plus_fryer_refers_and_carries_no_price` asserts both
+the outcome and the absence of a price.
+
+### 3 — The RM1m boundary
+**Asked** for tests covering the referral rules.
+**Added one it did not write:** `test_exactly_one_million_still_auto_quotes`,
+alongside `test_one_ringgit_above_the_limit_refers`. The PRD says *above* RM1m
+refers. Without a test on both sides of that line, someone "tidies" `>` into
+`>=` next week and the behaviour changes silently.
+
+### 4 — A model call that hung for half an hour
+**Found by running it**, not by reading it. A triage click in the scaffold sat
+on *Thinking…* for about thirty minutes. The server was healthy and the record
+was untouched — the call had simply never come back. Nothing in the stack
+capped it, and the fallback chain never fired, because **a hang is not an
+error**.
+**Overrode** the model's "it will probably be fine": added a 15-second cap on
+every model call, a 60-second abort in the browser, and reordered the fallback
+models fastest-first after timing all three against a real key (4s / 8–13s /
+48s — and all three returned the same answer, so the slow one was buying
+nothing).
+*This matters here even though nothing in the quote path calls a model: it is
+why we were confident leaving the AI layer out of pricing entirely.*
+
+### 5 — A standard-library trap the AI reproduced
+`with sqlite3.connect(...)` commits but does **not** close. On Windows the
+open handle locks the file, and eleven tests died with `PermissionError`
+because they could not delete their own database. The AI wrote the idiomatic
+version; the idiom is wrong.
+**Fixed** with an explicit `db.session()` that commits, rolls back and closes.
+The reason is written into the docstring so nobody reinstates it.
+
+### 6 — Switching tabs lost the customer's quote
+**Found by clicking.** After the underwriter made an offer, we switched back to
+the customer tab and the screen was an empty form — the referred customer
+could never return to read the decision. That is one of the PRD's own
+acceptance tests ("refreshing preserves the record") and every automated test
+still passed, because the tests never switch tabs.
+**Fixed** by keeping the quote id in `localStorage`. Verified by reloading the
+page and watching quote #3 come back.
+
+### 7 — Two things we declined
+- **Structured-output mode** for the AI layer. The model offered it. It means
+  a provider-specific schema and a code path the parser's tests do not cover,
+  for an output we already parse defensively. Not worth it in three hours.
+- **Asking the AI to audit its own code** for edge cases, which was suggested
+  to us as a testing step. It marks its own homework. We ran the app instead,
+  which is how entries 4, 5 and 6 were found.
 
 ---
 

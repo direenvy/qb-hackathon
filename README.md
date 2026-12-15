@@ -1,93 +1,147 @@
-# <Project Name>
+# Café Cover
 
-> Chubb Hackathon — Team <Team Name>
+> Chubb Hackathon — Problem B · Quote & Buy
 
 ## Problem chosen
 
-**Problem <#>: <Problem title>**
+**Problem B: Quote & Buy**
 
-<One or two sentences restating the problem in our own words: who has the pain, and what goes wrong today.>
+Mia is opening a small café and wants insurance. Today she fills in a long
+paper form and waits days for a price — even though most cafés are simple
+enough to price by rule. The genuinely risky ones, like a deep fryer against a
+wooden wall, do need a human. Everything waits behind everything else.
 
 ## Short description
 
-<What we built, in 2–3 sentences. Lead with the user outcome, not the technology.>
+Mia answers four questions and gets a price in seconds, with a line-by-line
+breakdown of how it was reached. If her café trips a risk rule, she gets no
+price at all — the application goes to an underwriter, who sets a price and
+writes her a note explaining why. She then chooses whether to buy.
+
+The rules do the easy cases. People do the hard ones. Nobody waits on a queue
+they didn't need to be in.
 
 ## Main features
 
 ### Must-have (core flow, working end to end)
-- [ ] <Feature 1>
-- [ ] <Feature 2>
-- [ ] <Feature 3>
+- [x] Customer questionnaire → instant quote, with a "why this price" breakdown
+- [x] Pricing rules as a pure, unit-tested module — no UI, no database
+- [x] Referral rule: wood + fryer, or revenue above RM1m → underwriter
+- [x] Underwriter queue: see the answers and the rule that triggered review
+- [x] Accept / decline / counter with a required note the customer reads
+- [x] Customer sees the decision and can buy (simulated)
+- [x] Append-only history of every step on every quote
 
 ### Bonus (only once the core is solid)
-- [ ] <Bonus 1>
-- [ ] <Bonus 2>
+- [x] "Why this price?" — the stored factor breakdown, not a recomputation
+- [ ] AI fills the questionnaire from free text — scaffolded, not wired up
+- [ ] Basic and Premium cover side by side
 
 ## Demo
 
-- Live / recorded demo: <link or "run locally, see below">
-- Screenshots: [`docs/screenshots/`](docs/screenshots/)
+Run locally — see below. Both paths are scripted in
+[`docs/DEMO.md`](docs/DEMO.md) with exact inputs and expected outputs.
+
+Screenshots: [`docs/screenshots/`](docs/screenshots/)
 
 ## How to run it
 
 ### Prerequisites
-- <e.g. Node.js 20+ / Python 3.12+>
-- <any API keys: copy `.env.example` to `.env` and fill in>
+- Python 3.12+
+- Node.js 20+
 
-### Setup
+### Setup and run — two terminals
+
+**Backend** (port 8000):
 ```bash
-git clone <repo-url>
-cd <repo>
-cp .env.example .env
-<install command>
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt   # Windows
+# .venv/bin/python -m pip install -r requirements.txt     # macOS / Linux
+.venv/Scripts/python -m uvicorn app.main:app --port 8000
 ```
 
-### Run
+**Frontend** (port 5173):
 ```bash
-<run command>
-# App available at http://localhost:<port>
+cd frontend
+npm install
+npm run dev
 ```
+
+Open <http://localhost:5173>. No API key is needed: nothing in the quote path
+calls a model.
 
 ### Test
 ```bash
-<test command>
+.venv/Scripts/python -m pytest -q        # 74 tests
+.venv/Scripts/python -m ruff check .     # lint, as CI runs it
+cd frontend && npm run build             # the frontend compiles
 ```
 
 ## Tech stack
 
 | Layer | Choice | Why |
 |---|---|---|
-| Frontend | <…> | <…> |
-| Backend | <…> | <…> |
-| Data | <…> | <…> |
-| Testing | <…> | <…> |
-| CI | GitHub Actions | Runs lint and tests on every push and PR |
+| Frontend | React 19 + Vite + Tailwind v4 | No build ceremony, instant reload, and the whole interface is four files |
+| Backend | FastAPI | Validation and API docs come free; `/docs` is a working UI for judging the API |
+| Data | SQLite, no ORM | Ships with Python, nothing to install, one file. An ORM costs more in setup than it saves in three hours |
+| Testing | pytest | The rules are a pure function, so they test in milliseconds without the app |
+| CI | GitHub Actions | Runs ruff and pytest on every push |
 
-More detail is in [`docs/PROJECT_QA.md`](docs/PROJECT_QA.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+## Key decisions
+
+**Referral is decided before pricing.** A referred application never has a
+price attached to it, so there is no half-quote in the database for the
+interface to leak onto the screen by accident.
+
+**The server owns the lifecycle.** Every response carries `allowedActions`,
+and the interface renders those buttons rather than keeping its own copy of
+the rules. Buying checks the row, not the button — `curl` a referred quote's
+buy endpoint and you still get a 409. A hidden button is not a rule.
+
+**Both prices are kept.** `quoted_price` is what the rules said;
+`final_price` is what the underwriter charged. The gap between them is how you
+would tell whether the rules are set right — and it costs nothing, because
+underwriters deciding cases is the job they already do.
+
+**Every quote stores its rule version.** A price given this morning can still
+be explained after the rates change this afternoon.
 
 ## Known limitations
 
-- <e.g. Data is mocked / seeded, not from a real source>
-- <e.g. Authentication is simplified for the demo>
-- <e.g. Not load tested>
-- <What we would do next with more time>
+- **The rates are invented.** RM600 base, RM120 fryer, RM80 for six or more
+  staff. Plausible shapes, not actuarial, not Chubb's. `GET /api/rules`
+  returns them with that disclaimer attached.
+- **Checkout is simulated.** "Buy" records intent. No payment provider, no
+  money, no compliance.
+- **No authentication.** Every underwriter action logs as `underwriter`
+  rather than a named person. An audit trail is only worth something if it
+  names someone — this is the first thing we would add.
+- **Four questions, not a real proposal form.** Enough to show the routing.
+- **Not load tested**, and SQLite takes one writer at a time, so this is a
+  pilot shape rather than a production one.
+
+**Next:** real auth, the AI free-text form-fill (the layer is in `app/llm.py`,
+deliberately not wired into pricing), and measuring the quoted-vs-final gap
+over real cases.
 
 ## Repository guide
 
 | Path | What it is |
 |---|---|
-| `docs/AI_JOURNAL.md` | AI working journal: prompts, and what we accepted, challenged or overrode |
-| `docs/PROJECT_QA.md` | Answers to the 8 judging questions |
-| `docs/ARCHITECTURE.md` | Architecture diagram and decisions |
-| `docs/TEAM_PLAN.md` | Roles, timeline, working agreements |
-| `docs/TEST_PLAN.md` | Manual and automated test checklist |
-| `docs/PRESENTATION.md` | Demo script and slide outline |
-| `docs/PROBLEM_SELECTION.md` | How we picked the problem |
+| `PLAN.md` | The user, definition of done, and what we deliberately left out |
+| `app/pricing.py` | The rules. Pure function, no database, no network |
+| `app/main.py` | The API and the lifecycle |
+| `tests/test_pricing.py` | 17 rule tests, including the RM1m boundary |
+| `tests/test_api.py` | The two demo paths and every refusal, over real HTTP |
+| `frontend/src/` | Customer view, underwriter view, one API client |
+| `docs/DEMO.md` | Exact demo inputs and expected outputs |
+| `docs/AI_JOURNAL.md` | What we asked AI, and what we accepted or overrode |
+| `docs/SCAFFOLD.md` | The generic skeleton imported at the start, and why |
 
 ## Team
 
 | Name | Role |
 |---|---|
-| <Name> | Lead + backend |
-| <Name> | Frontend |
-| <Name> | Quality + docs |
+| <Name> | Lead + build |
+| <Name> | Frontend review, demo script, screenshots |
+| <Name> | Backend review, test review, journal |
