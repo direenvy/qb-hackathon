@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, money } from "./api.js";
+import { remember } from "./recent.js";
 // The same file the Python tests and the Node implementation both run. The
 // demo chips below load real test cases, so what we show on stage is exactly
 // what CI checks - nobody is typing a lucky number into a form.
@@ -45,7 +46,7 @@ const STATUS_LABEL = {
   BOUND: "Covered",
 };
 
-export default function CustomerView() {
+export default function CustomerView({ openQuoteId = null }) {
   const [answers, setAnswers] = useState(BLANK);
   const [quote, setQuote] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -54,12 +55,13 @@ export default function CustomerView() {
   // Restore the last quote on mount, so a refresh or a tab switch does not
   // throw the customer back to an empty form.
   useEffect(() => {
-    const id = localStorage.getItem(SAVED_QUOTE);
+    // A number handed over by the landing page wins over the last one we saw.
+    const id = openQuoteId ?? localStorage.getItem(SAVED_QUOTE);
     if (!id) return;
     api.getQuote(id)
-       .then(setQuote)
+       .then((q) => { setQuote(q); remember(q.id); })
        .catch(() => localStorage.removeItem(SAVED_QUOTE));
-  }, []);
+  }, [openQuoteId]);
 
   const set = (k, v) => setAnswers((a) => ({ ...a, [k]: v }));
 
@@ -70,6 +72,7 @@ export default function CustomerView() {
       const result = await fn();
       setQuote(result);
       localStorage.setItem(SAVED_QUOTE, result.id);
+      remember(result.id);   // So the landing page can offer it again later.
     } catch (err) {
       setError(err.message);
     } finally {

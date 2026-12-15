@@ -44,6 +44,11 @@ Run locally — see below. Both paths are scripted in
 
 Screenshots: [`docs/screenshots/`](docs/screenshots/)
 
+The app opens on a landing page with two doors: start a quote, or reopen one
+by number. The second is not decoration — a referred customer is told to come
+back for the underwriter's decision, and with no login, the quote number and
+the recent list are the only way back.
+
 ## How to run it
 
 ### Prerequisites
