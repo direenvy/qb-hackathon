@@ -81,6 +81,18 @@ calls a model.
 cd frontend && npm run build             # the frontend compiles
 ```
 
+### If `pip install` fails with a certificate error
+
+On a network that inspects TLS (some corporate and venue wifi), the venv's own
+pip rejects the certificate while the system pip accepts it, because they use
+different certificate stores. Install through the system pip instead:
+
+```bash
+python -m pip --python ./.venv/Scripts/python.exe install -r requirements.txt
+```
+
+Found by cloning this repo fresh and following these instructions.
+
 ## Tech stack
 
 | Layer | Choice | Why |
