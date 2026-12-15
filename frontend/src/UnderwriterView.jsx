@@ -43,7 +43,7 @@ export default function UnderwriterView() {
                 className={`w-full rounded-[10px] border p-5 text-left transition ${
                   selected?.id === q.id
                     ? "border-forest-ink bg-linen-mist"
-                    : "border-fog bg-fog hover:border-pebble"
+                    : "border-transparent bg-paper hover:border-pebble"
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -55,7 +55,7 @@ export default function UnderwriterView() {
             </li>
           ))}
           {queue.length === 0 && !error && (
-            <li className="rounded-[10px] bg-fog p-6 text-slate">
+            <li className="rounded-[10px] bg-paper p-6 text-slate">
               Nothing waiting. Submit a wooden café with a fryer to see one here.
             </li>
           )}
@@ -66,7 +66,7 @@ export default function UnderwriterView() {
         {selected ? (
           <Decide quote={selected} onDone={() => { setSelected(null); load(); }} />
         ) : (
-          <div className="rounded-[28px] bg-fog p-10 text-slate">
+          <div className="rounded-[28px] bg-paper p-10 text-slate">
             Choose a referral to see the answers and the rule that triggered it.
           </div>
         )}
@@ -103,7 +103,7 @@ function Decide({ quote, onDone }) {
   const canDecline = note.trim().length > 0;
 
   return (
-    <div className="rounded-[28px] bg-fog p-10">
+    <div className="rounded-[28px] bg-paper p-10 shadow-[rgba(0,0,0,0.08)_0px_6px_20px_0px]">
       <div className="flex items-center gap-3">
         <span className="tag bg-forest-ink text-lime-voltage">Referred</span>
         <span className="text-sm text-slate">Quote #{quote.id}</span>
@@ -114,7 +114,7 @@ function Decide({ quote, onDone }) {
         {quote.referral_reasons.map((r) => <li key={r}>• {r}</li>)}
       </ul>
 
-      <div className="mt-7 grid gap-4 rounded-[10px] bg-paper p-6 sm:grid-cols-2">
+      <div className="mt-7 grid gap-4 rounded-[10px] bg-fog p-6 sm:grid-cols-2">
         <Answer label="Building" value={quote.building_type} />
         <Answer label="Staff" value={quote.staff_count} />
         <Answer label="Deep fryer" value={quote.has_fryer ? "Yes" : "No"} />

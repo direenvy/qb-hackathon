@@ -22,7 +22,9 @@
 }
 
 html { font-family: var(--font-sans); }
-body { background: var(--color-paper); color: var(--color-charcoal); }
+/* Fog behind, Paper on the cards. Without this the white card is
+   invisible on a white page and the layout reads as a flat form. */
+body { background: var(--color-fog); color: var(--color-charcoal); }
 
 /* Display type: Inter 900, tracked tight. The reference calls for a heavier
    display face; 900 with -0.03em is its documented substitute. */

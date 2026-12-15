@@ -51,7 +51,7 @@ export default function CustomerView() {
   };
 
   return (
-    <div className="grid gap-12 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+    <div className="grid gap-12 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)]">
       <section>
         <h1 className="display text-[52px]">INSURE<br />YOUR CAFÉ<br />TODAY.</h1>
         <p className="mt-6 max-w-sm text-[18px] text-slate">
@@ -61,54 +61,92 @@ export default function CustomerView() {
 
         <Describe onFilled={(filled) => setAnswers((a) => ({ ...a, ...filled }))} />
 
-        <form onSubmit={submit} className="mt-8 space-y-5">
-          <label className="block">
-            <span className="text-sm font-medium text-charcoal">Building type</span>
-            <select
-              className="field mt-2"
-              value={answers.building_type}
-              onChange={(e) => set("building_type", e.target.value)}
-            >
-              <option value="brick">Brick</option>
-              <option value="concrete">Concrete</option>
-              <option value="wood">Wood</option>
-            </select>
-          </label>
+        <form onSubmit={submit} className="mt-8">
+          {/* One tall card. Label small and quiet on the left, the value big
+              and dark on the right, hairline dividers between rows. */}
+          <div className="rounded-[28px] bg-paper p-8 shadow-[rgba(0,0,0,0.15)_0px_10px_32px_0px,rgba(0,0,0,0.04)_0px_40px_40px_0px]">
 
-          <label className="block">
-            <span className="text-sm font-medium text-charcoal">Staff</span>
-            <input
-              type="number" min="0" className="field mt-2"
-              value={answers.staff_count}
-              onChange={(e) => set("staff_count", Number(e.target.value))}
-            />
-          </label>
+            <Row label="Your building">
+              <div className="relative">
+                <select
+                  className="w-full appearance-none rounded-full bg-fog py-3 pl-5 pr-12 text-right text-[22px] font-semibold text-forest-ink"
+                  value={answers.building_type}
+                  onChange={(e) => set("building_type", e.target.value)}
+                >
+                  <option value="brick">Brick</option>
+                  <option value="concrete">Concrete</option>
+                  <option value="wood">Wood</option>
+                </select>
+                <span className="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2 text-forest-ink">▾</span>
+              </div>
+            </Row>
 
-          <label className="block">
-            <span className="text-sm font-medium text-charcoal">Annual revenue (RM)</span>
-            <input
-              type="number" min="0" step="1000" className="field mt-2"
-              value={answers.annual_revenue}
-              onChange={(e) => set("annual_revenue", e.target.value)}
-            />
-          </label>
+            <Divider />
 
-          <label className="flex items-center gap-3 pt-1">
-            <input
-              type="checkbox" className="h-5 w-5 accent-[#163300]"
-              checked={answers.has_fryer}
-              onChange={(e) => set("has_fryer", e.target.checked)}
-            />
-            <span className="text-[16px] text-charcoal">There is a deep fryer on the premises</span>
-          </label>
+            <Row label="People working there">
+              <input
+                type="number" min="0"
+                className="w-full bg-transparent text-right text-[32px] font-bold text-forest-ink outline-none"
+                value={answers.staff_count}
+                onChange={(e) => set("staff_count", Number(e.target.value))}
+              />
+            </Row>
 
-          <div className="flex items-center gap-6 pt-2">
-            <button className="btn btn-primary" disabled={busy}>
-              {busy ? "Working…" : "Get my price"}
-            </button>
+            <Divider />
+
+            <Row label="Revenue a year">
+              <div className="flex items-baseline justify-end gap-2">
+                <span className="text-[18px] font-semibold text-pebble">RM</span>
+                <input
+                  type="number" min="0" step="1000"
+                  className="w-full bg-transparent text-right text-[32px] font-bold text-forest-ink outline-none"
+                  value={answers.annual_revenue}
+                  onChange={(e) => set("annual_revenue", e.target.value)}
+                />
+              </div>
+            </Row>
+
+            <Divider />
+
+            {/* A switch rather than a checkbox: this single answer is what
+                sends a café to an underwriter, so it should look like a
+                decision, not like small print. */}
             <button
               type="button"
-              className="text-[16px] font-medium text-forest-ink underline"
+              onClick={() => set("has_fryer", !answers.has_fryer)}
+              className="flex w-full items-center justify-between py-5 text-left"
+            >
+              <span>
+                <span className="block text-[16px] font-medium text-charcoal">Deep fryer on the premises</span>
+                <span className="mt-1 block text-sm text-slate">
+                  {answers.has_fryer ? "Yes — adds a fire loading" : "No"}
+                </span>
+              </span>
+              <span
+                className={`relative h-8 w-14 shrink-0 rounded-full transition ${
+                  answers.has_fryer ? "bg-lime-voltage" : "bg-fog"
+                }`}
+              >
+                <span
+                  className={`absolute top-1 h-6 w-6 rounded-full bg-forest-ink transition-all ${
+                    answers.has_fryer ? "left-7" : "left-1"
+                  }`}
+                />
+              </span>
+            </button>
+
+            <div className="mt-2 rounded-[10px] bg-linen-mist px-5 py-4 text-sm text-forest-ink">
+              Demo rates, invented for this prototype. Nothing here is a real
+              insurance price and no payment is taken.
+            </div>
+
+            <button className="btn btn-primary mt-7 w-full text-[18px]" disabled={busy}>
+              {busy ? "Working…" : "Get my price"}
+            </button>
+
+            <button
+              type="button"
+              className="mt-4 w-full text-[16px] font-medium text-forest-ink underline"
               onClick={() => {
                 localStorage.removeItem(SAVED_QUOTE);
                 setAnswers(BLANK); setQuote(null); setError(null);
@@ -128,7 +166,7 @@ export default function CustomerView() {
         )}
 
         {!quote && !error && (
-          <div className="rounded-[28px] bg-fog p-10 text-slate">
+          <div className="rounded-[28px] bg-paper p-10 text-slate">
             Your quote will appear here.
           </div>
         )}
@@ -175,7 +213,7 @@ function Result({ quote, onChange }) {
   }
 
   return (
-    <div className="rounded-[28px] bg-fog p-10">
+    <div className="rounded-[28px] bg-paper p-10 shadow-[rgba(0,0,0,0.08)_0px_6px_20px_0px]">
       <div className="flex items-center gap-3">
         <span className={`tag ${referred ? "bg-forest-ink text-lime-voltage" : "bg-linen-mist text-forest-ink"}`}>
           {referred ? "Review required" : "Instant quote"}
@@ -202,7 +240,7 @@ function Result({ quote, onChange }) {
           <h2 className="display mt-6 text-[61px]">{money(quote.payable_price)}</h2>
           <p className="text-[16px] text-slate">a year</p>
 
-          <div className="mt-7 rounded-[10px] bg-paper p-6">
+          <div className="mt-7 rounded-[10px] bg-fog p-6">
             <p className="text-sm font-semibold text-charcoal">Why this price</p>
             <ul className="mt-3 space-y-2">
               {quote.factors.map((f) => (
@@ -217,7 +255,7 @@ function Result({ quote, onChange }) {
       )}
 
       {quote.status === "OFFERED" && (
-        <div className="mt-7 rounded-[10px] bg-paper p-6">
+        <div className="mt-7 rounded-[10px] bg-fog p-6">
           <p className="text-sm font-semibold text-charcoal">The underwriter's note</p>
           <p className="mt-2 text-[16px] text-charcoal">{quote.note}</p>
           <p className="mt-4 text-[16px] text-slate">
@@ -235,7 +273,7 @@ function Result({ quote, onChange }) {
       )}
 
       {quote.status === "DECLINED" && (
-        <div className="mt-7 rounded-[10px] bg-paper p-6">
+        <div className="mt-7 rounded-[10px] bg-fog p-6">
           <p className="text-[16px] text-charcoal">
             We cannot offer cover for this café. {quote.note}
           </p>
@@ -272,33 +310,32 @@ function Describe({ onFilled }) {
   const filledCount = result ? Object.keys(result.answers).length : 0;
 
   return (
-    <div className="mt-8 rounded-[10px] bg-linen-mist p-6">
-      <p className="text-sm font-semibold text-forest-ink">
+    <div className="mt-8 rounded-[28px] bg-linen-mist p-8">
+      <p className="text-[18px] font-semibold text-forest-ink">
         In a hurry? Describe your café instead
       </p>
+      <p className="mt-2 text-[16px] text-spruce">
+        We fill the form in. You check it. The price still comes from the
+        rules, never from the AI.
+      </p>
       <textarea
-        rows={2}
-        className="field mt-3"
+        rows={5}
+        className="field mt-4 text-[16px] leading-relaxed"
         placeholder="A small bakery in a brick shophouse, three staff, we have a deep fryer, about RM400k a year."
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
-      <div className="mt-3 flex items-center gap-4">
-        <button
-          type="button"
-          className="btn btn-outline"
-          disabled={busy || !text.trim()}
-          onClick={run}
-        >
-          {busy ? "Reading…" : "Fill the form for me"}
-        </button>
-        <span className="text-sm text-slate">
-          We fill it in. You check it. The price comes from the rules, not the AI.
-        </span>
-      </div>
+      <button
+        type="button"
+        className="btn btn-outline mt-4 w-full"
+        disabled={busy || !text.trim()}
+        onClick={run}
+      >
+        {busy ? "Reading…" : "Fill the form for me"}
+      </button>
 
       {result && (
-        <p className="mt-4 text-sm text-charcoal">
+        <p className="mt-4 text-[16px] font-medium text-forest-ink">
           {filledCount > 0
             ? `Filled in ${filledCount} of 4 — please check them below${
                 result.missing.length ? `, and add ${result.missing.length} we could not find` : ""
@@ -308,4 +345,18 @@ function Describe({ onFilled }) {
       )}
     </div>
   );
+}
+
+
+function Row({ label, children }) {
+  return (
+    <div className="flex items-center justify-between gap-6 py-5">
+      <span className="shrink-0 text-[16px] text-slate">{label}</span>
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
+function Divider() {
+  return <div className="h-px bg-fog" />;
 }

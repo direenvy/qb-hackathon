@@ -7,7 +7,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen">
-      <header className="border-b border-fog bg-paper">
+      <header className="border-b border-[#dde0db] bg-paper">
         <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-6">
           <div className="flex items-center gap-3">
             <span className="display text-[22px]">Café Cover</span>
@@ -15,7 +15,7 @@ export default function App() {
           </div>
 
           {/* Segmented pill: one active state, filled lime. */}
-          <nav className="pill flex bg-fog p-1">
+          <nav className="pill flex bg-[#eef0ec] p-1">
             {[
               ["customer", "Get a quote"],
               ["underwriter", "Underwriter"],
