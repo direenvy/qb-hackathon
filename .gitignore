@@ -37,3 +37,7 @@ obj/
 # Local data
 *.sqlite
 *.db
+
+# Frontend
+node_modules/
+frontend/dist/
