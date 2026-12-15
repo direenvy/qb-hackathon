@@ -129,8 +129,9 @@ be explained after the rates change this afternoon.
   returns them with that disclaimer attached.
 - **Checkout is simulated.** "Buy" records intent. No payment provider, no
   money, no compliance.
-- **No authentication.** Every underwriter action logs as `underwriter`
-  rather than a named person. An audit trail is only worth something if it
+- **No authentication.** Anyone who can reach the API can decide a
+  referral. Every underwriter action logs as `underwriter` (the API ignores
+  any `actor` a caller sends) rather than a named person. An audit trail is only worth something if it
   names someone — this is the first thing we would add.
 - **Four questions, not a real proposal form.** Enough to show the routing.
 - **Not load tested**, and SQLite takes one writer at a time, so this is a

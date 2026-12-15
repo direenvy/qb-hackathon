@@ -22,11 +22,12 @@ import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from . import db, pricing
 
@@ -35,6 +36,9 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 # A quote may be bought only from one of these.
 BUYABLE = {"QUOTED", "OFFERED"}
 TERMINAL = {"BOUND", "DECLINED"}
+# Recorded as who decided. There is no sign-in yet, so it is fixed here rather
+# than taken from the request (see Known limitations in the README).
+UNDERWRITER = "underwriter"
 
 
 @asynccontextmanager
@@ -59,6 +63,17 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(RequestValidationError)
+async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+    """The default 422 echoes each bad input back. A NaN or Infinity cannot be
+    written as JSON, so that echo turned a refused request into a 500. Say
+    which field and why; leave the raw value out."""
+    return JSONResponse(status_code=422, content={"detail": [
+        {"type": e.get("type"), "loc": list(e.get("loc", ())), "msg": e.get("msg")}
+        for e in exc.errors()
+    ]})
+
+
 # --- request bodies -------------------------------------------------------
 
 class Answers(BaseModel):
@@ -77,11 +92,29 @@ class Purchase(BaseModel):
     accept_offer: bool = False
 
 
+# The most an underwriter may set. Far above any rulebook price; it is there
+# to stop a typo (or 1e300) becoming an offer the customer can buy.
+MAX_OFFER = 100_000
+
+
 class Decision(BaseModel):
-    action: str                      # accept | decline | counter
-    price: float | None = None       # required for counter
-    note: str = Field(min_length=1)  # always required: the customer sees it
-    actor: str = "underwriter"
+    action: str  # accept | decline | counter
+    # Required for accept and counter. A real, finite number above zero:
+    # NaN, infinity, zero and negatives are all refused, so nothing can be
+    # offered for free, for less than free, or for no price at all.
+    price: float | None = Field(default=None, gt=0, le=MAX_OFFER, allow_inf_nan=False)
+    # Always required: the customer sees it. Blank or spaces-only is refused.
+    note: str = Field(min_length=1)
+    # No `actor` field: who decided is not the caller's to claim. Anything
+    # sent as `actor` is ignored and the event is recorded as "underwriter".
+
+    @field_validator("note")
+    @classmethod
+    def _note_has_words(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("the note must say something; the customer reads it")
+        return v
 
 
 # --- helpers --------------------------------------------------------------
@@ -164,8 +197,8 @@ def decide(quote_id: int, payload: Decision) -> dict:
     action = payload.action.strip().lower()
     if action not in ("accept", "decline", "counter"):
         raise HTTPException(status_code=422, detail="action must be accept, decline or counter")
-    if action == "counter" and (payload.price is None or payload.price <= 0):
-        raise HTTPException(status_code=422, detail="a counter needs a price above zero")
+    if action in ("accept", "counter") and payload.price is None:
+        raise HTTPException(status_code=422, detail=f"{action} needs the price to offer")
 
     with db.session() as conn:
         row = _load(conn, quote_id)
@@ -183,19 +216,13 @@ def decide(quote_id: int, payload: Decision) -> dict:
             # customer must still choose to buy.
             status, final_price = "OFFERED", payload.price
 
-        if action == "accept" and final_price is None:
-            raise HTTPException(
-                status_code=422,
-                detail="accepting a referred quote needs the price to offer",
-            )
-
         conn.execute(
             "update quote set status = ?, decided_at = ?, decided_by = ?,"
             " final_price = ?, note = ? where id = ?",
-            (status, db.now(), payload.actor, final_price, payload.note, quote_id),
+            (status, db.now(), UNDERWRITER, final_price, payload.note, quote_id),
         )
         db.record_event(
-            conn, quote_id, action.upper(), payload.actor,
+            conn, quote_id, action.upper(), UNDERWRITER,
             f"RM{final_price:,.2f} - {payload.note}" if final_price is not None
             else payload.note,
         )
