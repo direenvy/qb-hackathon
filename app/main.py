@@ -20,6 +20,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -38,6 +39,21 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Triage pilot", lifespan=lifespan)
+
+# The React dev server runs on a different port, so every fetch from it is a
+# cross-origin request and the browser blocks it unless we say otherwise. This
+# costs teams half an hour to diagnose, because the failure shows up as a CORS
+# message in the console and a generic "failed to fetch" in the interface.
+# Dev ports only - a deployed build would serve the page from this app.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173", "http://127.0.0.1:5173",   # Vite
+        "http://localhost:3000", "http://127.0.0.1:3000",   # Next.js / CRA
+    ],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 # --- request bodies -------------------------------------------------------

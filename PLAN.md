@@ -1,5 +1,7 @@
 # PLAN — Problem B · Quote & Buy
 
+**Stack:** React frontend, FastAPI + SQLite backend.
+
 ## 1. The user
 
 An SME underwriter at Chubb. Today every quote reaches them on paper, including
