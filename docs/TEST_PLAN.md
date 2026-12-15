@@ -15,9 +15,13 @@ All of these run in CI on every push and PR.
 
 ### Core flow
 - [ ] Fresh clone → setup → run works by following the README exactly
-- [ ] Must-have step 1: <…>
-- [ ] Must-have step 2: <…>
-- [ ] Must-have step 3: <…>
+- [x] Must-have step 1: a brick café with a fryer and 3 staff quotes at RM720 with a visible breakdown, and can be bought
+- [x] Must-have step 2: changing **only** the building to wood refers it, shows no price anywhere, and disables Buy
+- [x] Must-have step 3: the underwriter sees the answers and the triggering rule, counters at RM980 with a note, and the customer sees that note and buys
+- [x] The saved quote survives a page reload and a tab switch (found broken, fixed, re-checked)
+- [x] A referred quote refuses `POST /buy` with a 409 when called directly
+- [ ] Must-have step 2: covered by the automated suite — see docs/PROJECT_QA.md section 7
+- [ ] Must-have step 3: covered by the automated suite — see docs/PROJECT_QA.md section 7
 - [ ] Result is correct for the happy path
 
 ### Edge cases

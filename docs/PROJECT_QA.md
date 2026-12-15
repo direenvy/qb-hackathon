@@ -8,9 +8,9 @@
 
 | Member | Primary role | Owns |
 |---|---|---|
-| <Name> | Team lead + backend | Scope decisions, API, business logic, data model, merging PRs, keeping `main` demo-ready |
-| <Name> | Frontend | UI, responsive layout, accessibility |
-| <Name> | Quality and docs | Tests, CI, README, AI journal, security checklist, presentation and supporting documents |
+| <Name> | Team lead + build | Scope decisions, API, business logic, data model, merging PRs, keeping `main` demo-ready |
+| <Name> | Frontend review | Reviewing the React views, the demo script, screenshots |
+| <Name> | Backend review | Reviewing the API and the rules, reviewing tests, the AI journal |
 
 We're a team of 3, so roles overlap: during the core build window, everyone works on must-have tickets.
 
@@ -22,28 +22,53 @@ We're a team of 3, so roles overlap: during the core build window, everyone work
 
 ## 2. Work tracking: how work and progress are tracked
 
-- **GitHub Issues** hold every task. Labels: `must-have`, `bonus`, `bug`, `docs`. One issue = one small deliverable.
-- **GitHub Projects board** with columns *To do → In progress → In review → Done*.
-- **Branches and PRs:** `feat/<issue#>-short-name`. Each PR references its issue (`Closes #12`), so the board updates automatically.
-- **Commits:** small and meaningful, following Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`). The git history doubles as a progress log.
-- **Timeboxes:** the must-have flow must be working end to end by the 2h mark. Bonus work starts only after that point.
+Honestly: we did not use an issue board. With three people and three hours we
+decided the overhead would cost more than it returned, and we tracked work
+against the three acceptance criteria in [`PLAN.md`](../PLAN.md) instead.
+
+What we did use:
+
+- **`PLAN.md` as the contract**, written and committed before any code. Three
+  criteria, each checkable by clicking. Work was "done" when one of them was.
+- **Commits as the progress log.** Conventional Commits, one per working
+  increment, each message saying *why* rather than *what*. The history reads
+  as a record of decisions.
+- **Direct commits to `main`, reviewed after the fact.** One person had the
+  keyboard; the other two pulled and ran each push, and reviewed the diff.
+  Reviewers are named in commit trailers.
+- **Timebox:** the must-have flow had to work end to end by 11:00, bonus work
+  only after that. We hit it, and the one bonus we shipped ("why this price")
+  came out of data we were already storing.
+
+**What we would do differently with more time:** real PRs with review before
+merge. At this timescale, review-after-push kept `main` demo-ready without a
+queue, but it depends on everyone actually pulling and running it.
 
 ## 3. Architecture, and why
 
-<Replace with the actual diagram from [`ARCHITECTURE.md`](ARCHITECTURE.md).>
-
-Suggested default for a 3-hour build: **a simple layered client–server app.**
-
 ```
-[ Browser UI ] --HTTP/JSON--> [ API layer ] --> [ Service / business logic ] --> [ Data layer (SQLite / JSON / in-memory) ]
+[ React (Vite) ]  --HTTP/JSON-->  [ FastAPI ]  -->  [ pricing.py ]  -->  [ SQLite ]
+  customer view                    endpoints,        pure rules:         quote +
+  underwriter view                 lifecycle,        no DB, no HTTP      quote_event
+                                   allowedActions
 ```
 
-**Why:**
-- **Separation of concerns:** UI, business rules and data access are separate, so each can be tested and changed on its own.
-- **Parallel work:** a fixed API contract lets frontend and backend developers work at the same time.
-- **Testable core:** business logic sits in plain functions or classes with no framework dependency, which makes unit tests fast.
-- **Right-sized:** no microservices, queues or cloud infrastructure. That complexity would not pay off in 3 hours and adds demo risk.
-- **Easy to extend:** the data layer can be swapped for a real database, and the service layer can call real external APIs later.
+**Why this shape:**
+
+- **The rules are a pure function.** `app/pricing.py` imports nothing from
+  FastAPI or sqlite3. That is what makes 17 rule tests run in 0.33 seconds and
+  what the must-have asks for by name.
+- **Referral is decided before pricing.** A referred application never has a
+  price attached, so there is nothing half-quoted for the interface to leak.
+- **The server owns the lifecycle.** Every response carries `allowedActions`;
+  the interface renders those buttons rather than keeping its own copy of the
+  rules. `curl` a referred quote's buy endpoint and you still get a 409.
+- **Two tables, not five.** `quote` is current state; `quote_event` is an
+  append-only history. Nothing in the history is ever edited.
+- **Right-sized:** no queues, no microservices, no cloud. That complexity
+  would not pay off in three hours and adds demo risk.
+
+Full detail in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## 4. Tech stack, and why
 
@@ -51,50 +76,99 @@ Suggested default for a 3-hour build: **a simple layered client–server app.**
 
 | Layer | Choice | Why |
 |---|---|---|
-| Frontend | <e.g. React + Vite + TypeScript + Tailwind> | Fast dev server, type safety catches bugs early, Tailwind makes responsive layouts quick |
-| Backend | <e.g. FastAPI (Python) or Express (Node/TS)> | Minimal boilerplate; FastAPI gives automatic validation and OpenAPI docs |
-| Data | <e.g. SQLite / JSON seed files> | Zero setup, file-based, enough for a demo |
-| Testing | <e.g. Vitest / Pytest / Playwright> | Fast, fits the stack, runs in CI |
+| Frontend | React 19 + Vite + Tailwind v4 | Instant reload, no build ceremony. The whole interface is four files, which one person could hold in their head for three hours |
+| Backend | FastAPI | Validation and OpenAPI docs for free. `/docs` is a working interface a judge can poke at without our UI |
+| Data | SQLite, no ORM | Ships with Python, one file, nothing to install. An ORM costs more in setup than it saves in three hours. Write concurrency is the first thing that would break at scale |
+| Testing | pytest | The rules are a pure function, so 17 rule tests run in 0.33s with no app and no database |
 | CI | GitHub Actions | Free for public repos, runs on every push and PR |
 
 **Selection criteria we used:** team familiarity (most important under time pressure), speed to a working demo, quality of testing tools, and how easy it is to run for the judges.
 
 ## 5. Responsive design
 
-- **Mobile-first:** styles are written for small screens first, with breakpoints added for tablet (≥768px) and desktop (≥1024px).
-- **Fluid layouts:** CSS Flexbox and Grid with relative units (`rem`, `%`), no fixed pixel widths.
-- **Touch-friendly:** tap targets of at least 44×44px, and no hover-only interactions.
-- **Tested on:** Chrome DevTools device emulation (iPhone SE, iPad, 1440px desktop) and at least one real phone.
-- **Accessibility basics:** semantic HTML, labels on every form field, visible focus states, colour contrast that meets WCAG AA.
-- Evidence: screenshots at 3 widths in [`docs/screenshots/`](screenshots/).
+- **Tailwind v4**, mobile-first: the two-column layouts collapse to one at
+  under 1024px (`lg:` breakpoints), so both views work on a phone.
+- **Fluid**: a 1200px max-width container, relative units throughout, no fixed
+  pixel widths on content.
+- **Form fields are full-width and 44px+ tall**, so they are usable by touch.
+- **Accessibility basics:** every input has a real `<label>`, the segmented
+  control is buttons rather than divs, focus states are visible, and body text
+  is `#454745` on white rather than pure black.
+- **Tested at** 1280×800 and at a 469px-wide viewport during the build.
+- **Honest gap:** not tested on a real phone, and we have not run a contrast
+  checker. The lime accent is used as a fill behind dark text, never as text
+  on white, which is the case that would fail.
 
 ## 6. Quality: how we keep code quality high
 
-- **Linting and formatting:** <ESLint + Prettier / Ruff + Black>, enforced in CI, so style is never debated in review.
-- **Type safety:** <TypeScript strict mode / Python type hints + Pydantic>.
-- **Code review:** every PR needs one approval from another team member before merging to `main`. PR template has a checklist.
-- **Small PRs:** each PR focuses on one issue and is easy to review in under 5 minutes.
-- **`main` is always demo-ready:** nothing merges unless CI is green.
-- **AI output is reviewed like any other code:** nothing AI-generated is merged without a human reading and running it. Decisions are logged in the [AI journal](AI_JOURNAL.md).
-- **Definition of done:** works end to end, has tests for the core logic, and the README is updated.
+- **Lint in CI:** `ruff check .` runs on every push and the build fails on a
+  finding. It caught import ordering and a `raise ValueError` that it wanted
+  as `TypeError` — we kept the `ValueError` on purpose, because one `except`
+  clause catches it alongside `JSONDecodeError`, and recorded the reason in a
+  `noqa` comment rather than silently disabling the rule.
+- **Validation at the boundary:** Pydantic on the request, and the rules
+  module validates again before pricing anything. A café with -3 staff is
+  rejected, not priced.
+- **AI output is reviewed like any other code.** Nothing was merged without
+  being run. Three real bugs came out of running it, all recorded in the
+  [AI journal](AI_JOURNAL.md).
+- **`main` is always demo-ready:** every push has green CI and passing tests.
+- **Definition of done:** works end to end by clicking, has a test, and the
+  README reflects it.
+- **Comments explain why, not what.** Where something looks odd — referral
+  before pricing, the explicit `conn.close()`, the `noqa` — the reason is in
+  the file.
 
 ## 7. Automation: what automated tests
 
-- **Unit tests:** business logic and validation rules (the highest-value tests).
-- **API / integration tests:** each endpoint returns the right status and shape for valid input, invalid input and edge cases.
-- **End-to-end smoke test (if time allows):** <Playwright> walks the must-have user flow in a real browser.
-- **CI pipeline** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)): on every push and PR it runs install → lint → test → build. It fails the PR if anything breaks.
-- **Dependency scanning:** Dependabot alerts on vulnerable packages.
-- Coverage summary: <x tests, y% coverage of the core logic>.
+**74 tests, 0.9 seconds.**
+
+| Suite | Count | What it covers |
+|---|---|---|
+| `tests/test_pricing.py` | 17 | Every rule and every boundary, with no app and no database |
+| `tests/test_api.py` | 19 | Both demo paths over real HTTP, plus every refusal |
+| `tests/test_llm.py` | 12 | The parser, against seven ways a model misbehaves |
+| `tests/test_provider.py` | 26 | Provider selection, timeouts, the fallback chain |
+
+The tests worth naming:
+
+- `test_exactly_one_million_still_auto_quotes` and
+  `test_one_ringgit_above_the_limit_refers` — both sides of the boundary, so
+  nobody later "tidies" `>` into `>=`.
+- `test_wood_plus_fryer_refers_and_carries_no_price` — asserts the absence of
+  a price, not just the outcome.
+- `test_a_referred_quote_cannot_be_bought` — calls the API directly, as curl
+  would, proving the guard is on the server and not the button.
+
+**CI** ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs lint,
+tests and the frontend build on every push. **Dependabot** is enabled.
+
+**Honest gaps:** no browser end-to-end test, and no coverage measurement. The
+bug that cost us most — a tab switch wiping the customer's saved quote — would
+not have been caught by any test we wrote, because the tests never switch
+tabs. We found it by clicking.
 
 ## 8. Security practices
 
-- **No secrets in the repo:** API keys live in `.env` (git-ignored). `.env.example` documents the required variables. GitHub secret scanning is enabled.
-- **Input validation** at the API boundary (<Pydantic / Zod>), so malformed or malicious input is rejected early.
-- **Output encoding:** we rely on the framework's automatic escaping and never inject raw HTML, which prevents XSS.
-- **Parameterised queries / ORM:** no string-built SQL, which prevents SQL injection.
-- **Least privilege:** CORS limited to the frontend origin, and API errors do not leak stack traces.
-- **Dependencies:** pinned versions, a lock file committed, `npm audit` / `pip-audit` run in CI, and Dependabot enabled.
-- **Sensitive data:** <if the domain involves personal or insurance data: only synthetic/mock data is used, and no real PII>.
-- **Known gaps (honest):** <e.g. no real authentication in the demo>. These are listed in the README under Known limitations.
+- **No secrets in the repo.** `.env` is git-ignored and verified absent from a
+  fresh clone. Nothing in the product needs an API key: pricing is rules.
+- **Input validation at the boundary** with Pydantic, then again in the rules
+  module. Unknown building types, negative staff and non-numeric revenue are
+  rejected with a 422 rather than priced.
+- **Parameterised SQL everywhere.** No string-built queries, so a café name
+  containing `'; drop table quote; --` is just text.
+- **Output encoding:** React escapes by default and we never use
+  `dangerouslySetInnerHTML`.
+- **Server-side authorisation of state changes.** Buying checks the row, not
+  the interface. A hidden button is not a rule.
+- **CORS limited** to the two local dev origins, not `*`.
+- **Synthetic data only.** No real people, no real policies, no real rates,
+  and no Chubb branding or material anywhere in the repo.
+- **Dependencies pinned**, lock file committed, `pip-audit` and `npm audit`
+  run in CI.
+- **Known gaps, honestly:** there is no authentication, so every underwriter
+  action logs as `underwriter` rather than a named person — an audit trail is
+  only worth something if it names someone, and that is the first thing we
+  would add. Error messages are deliberately plain and do not return stack
+  traces, but we have not rate-limited anything.
 - See [`SECURITY.md`](../SECURITY.md).
