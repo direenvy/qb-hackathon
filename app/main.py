@@ -306,4 +306,25 @@ def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/underwriter")
+def underwriter() -> FileResponse:
+    return FileResponse(STATIC_DIR / "underwriter.html")
+
+
+@app.get("/api/demo-cases")
+def demo_cases() -> list[Answers]:
+    """Return valid examples only. Loading the dashboard never creates a quote."""
+    source = STATIC_DIR.parent / "fixtures" / "rulebook_cases.json"
+    examples = json.loads(source.read_text(encoding="utf-8"))["cases"]
+    return [
+        Answers(
+            building_type=case["answers"]["buildingType"],
+            staff_count=case["answers"]["staffCount"],
+            has_fryer=case["answers"]["hasFryer"],
+            annual_revenue=case["answers"]["annualRevenue"],
+        )
+        for case in examples if case["expect"]["outcome"] in {"quoted", "referred"}
+    ]
+
+
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
