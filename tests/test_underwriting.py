@@ -44,9 +44,9 @@ def test_the_allowed_range_is_shown_before_deciding():
     (2.0, False),
 ])
 def test_the_adjustment_limits_are_inclusive(adjustment, allowed):
-    call = dict(action="adjust", suggested_premium=SUGGESTED,
-                adjustment=adjustment, reason_code="HOUSEKEEPING",
-                note="Checked on site.")
+    call = {"action": "adjust", "suggested_premium": SUGGESTED,
+            "adjustment": adjustment, "reason_code": "HOUSEKEEPING",
+            "note": "Checked on site."}
     if allowed:
         assert decide(**call).premium == round(SUGGESTED * (1 + adjustment), 2)
     else:
