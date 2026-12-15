@@ -76,11 +76,21 @@ def _clean(answers: dict) -> dict:
     if revenue < 0:
         raise InvalidAnswers("annual_revenue cannot be negative")
 
+    # No default. This was `answers.get("has_fryer", False)`, which quietly
+    # treated "they never answered" as "no fryer" - and the fryer answer is
+    # the one that sends a wooden building to an underwriter. An unanswered
+    # risk question must be asked again, never assumed in our favour.
+    # Found by running a teammate's independently written rulebook fixtures
+    # against this module: his implementation refused, ours priced it.
+    fryer = answers.get("has_fryer")
+    if not isinstance(fryer, bool):
+        raise InvalidAnswers("Deep fryer must be answered Yes or No")
+
     return {
         "building_type": building,
         "staff_count": staff,
         "annual_revenue": revenue,
-        "has_fryer": bool(answers.get("has_fryer", False)),
+        "has_fryer": fryer,
     }
 
 

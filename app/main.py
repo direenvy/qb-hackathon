@@ -67,7 +67,9 @@ app.add_middleware(
 class Answers(BaseModel):
     building_type: str
     staff_count: int = Field(ge=0)
-    has_fryer: bool = False
+    # Required, with no default: see the note in pricing._clean. An
+    # omitted fryer answer must be a 422, not a quote.
+    has_fryer: bool
     annual_revenue: float = Field(ge=0)
 
 

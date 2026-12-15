@@ -157,3 +157,14 @@ def test_the_rules_endpoint_says_the_rates_are_fictional(client):
     body = client.get("/api/rules").json()
     assert "Fictional" in body["disclaimer"]
     assert body["base_premium"] == 600.0
+
+
+def test_an_omitted_fryer_answer_is_refused_not_assumed(client):
+    """The API must not fill in a risk answer the customer never gave.
+    Previously `has_fryer` defaulted to False here and in pricing._clean, so
+    an incomplete submission came back as a cheerful RM600 quote."""
+    res = client.post("/api/quotes", json={
+        "building_type": "wood", "staff_count": 3, "annual_revenue": 400000,
+    })
+    assert res.status_code == 422
+    assert client.get("/api/quotes").json()["quotes"] == []
