@@ -160,7 +160,7 @@ export default function LandingView({ lookup, onClose, onOpen }) {
           <img className="scene" src="/static/landing/shophouse.webp" alt="" width="1881" height="836" fetchPriority="high" />
           <div className="frame">
             <h1 id="headline">Café insurance,<br />made simple.</h1>
-            <p>Answer four questions to see your price in ringgit or find out why your café needs review.</p>
+            <p>Answer ten questions to see your price in ringgit or find out why your café needs review.</p>
             <a className="cta" href="#formCard">Get your quote
               <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
             </a>
@@ -177,7 +177,7 @@ export default function LandingView({ lookup, onClose, onOpen }) {
             <li>
               <span className="spot" aria-hidden="true"></span>
               <h3>Tell us about your café</h3>
-              <p>Enter your building type, staff count and annual revenue. Tell us if you use a deep fryer.</p>
+              <p>Tell us about your premises, cooking, safety equipment, staff, revenue, stock and claims.</p>
             </li>
             <li>
               <span className="spot" aria-hidden="true"></span>
@@ -196,8 +196,8 @@ export default function LandingView({ lookup, onClose, onOpen }) {
           <div className="frame section split">
             <div>
               <h2 id="pricing-heading">What goes into <br />your quote?</h2>
-              <p>Our demo starts at RM600 a year. A deep fryer adds RM120, and a team of six or more adds RM80.</p>
-              <p>Take a café in a concrete building with three staff, a deep fryer and RM400,000 in annual revenue. Only the fryer adds to the base price.</p>
+              <p>Your quote depends on the value of your equipment and stock, your building and how you run your café.</p>
+              <p>Try the separate four-question demo for a simple example. A concrete café with three staff, a fryer and RM400,000 in revenue gets the price shown here.</p>
               <a href="#example">Try this example</a>
             </div>
             <div className="bill">
@@ -209,7 +209,7 @@ export default function LandingView({ lookup, onClose, onOpen }) {
                 <dt>Team of three</dt><dd>RM0</dd>
                 <dt>Annual total</dt><dd>RM720</dd>
               </dl>
-              <small>Simulated prices for this example</small>
+              <small>Four-question demo rates</small>
             </div>
           </div>
         </section>
@@ -219,11 +219,11 @@ export default function LandingView({ lookup, onClose, onOpen }) {
           <div className="questions">
             <details>
               <summary>When does an underwriter review my café?</summary>
-              <p>If you use a deep fryer in a wooden building or your annual revenue exceeds RM1,000,000, an underwriter reviews your application before you get a price.</p>
+              <p>The full questionnaire checks seven risks, including a fryer in a timber building, two or more claims in three years and yearly revenue of RM3 million or more. You’ll see every reason that applies.</p>
             </details>
             <details>
               <summary>What happens after a review?</summary>
-              <p>The underwriter can offer a price or decline the application. You’ll see their note with the decision. If you receive an offer, you’ll need to accept the price before trying the simulated purchase.</p>
+              <p>An underwriter may offer a price, attach conditions or decline. You can reject an offer or accept its price and conditions before a simulated purchase.</p>
             </details>
             <details>
               <summary>How do I find a previous quote?</summary>

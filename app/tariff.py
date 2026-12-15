@@ -28,8 +28,20 @@ sources (see docs/PRICING.md).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from decimal import ROUND_HALF_UP, Decimal
+from math import isfinite
 
-RULE_VERSION = "MY-2026-12-15.1"
+RULE_VERSION = "MY-2026-12-15.2"
+
+def money(value: Decimal | float) -> float:
+    """Round commercial amounts once, to the nearest sen."""
+    return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def totals(premium: float) -> tuple[float, float]:
+    sst = money(Decimal(str(premium)) * Decimal(str(SST_RATE)))
+    return sst, money(premium + sst + STAMP_DUTY)
+
 
 # --- The tariff ------------------------------------------------------------
 
@@ -135,10 +147,16 @@ def _clean(a: dict) -> dict:
     if cooking not in COOKING:
         raise InvalidAnswers(f"cooking must be one of {', '.join(COOKING)}")
 
+    if "has_fryer" in a and a["has_fryer"] is not (cooking == "deep_fryer"):
+        raise InvalidAnswers("The deep fryer answer contradicts the cooking choice")
+
     def whole(key, minimum=0):
         try:
-            value = int(need(key))
-        except (TypeError, ValueError):
+            raw = need(key)
+            if isinstance(raw, bool) or (isinstance(raw, float) and not raw.is_integer()):
+                raise ValueError
+            value = int(raw)
+        except (TypeError, ValueError, OverflowError):
             raise InvalidAnswers(f"{key} must be a whole number") from None
         if value < minimum:
             raise InvalidAnswers(f"{key} cannot be less than {minimum}")
@@ -146,8 +164,11 @@ def _clean(a: dict) -> dict:
 
     def amount(key):
         try:
-            value = float(need(key))
-        except (TypeError, ValueError):
+            raw = need(key)
+            value = float(raw)
+            if isinstance(raw, bool) or not isfinite(value):
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
             raise InvalidAnswers(f"{key} must be a number") from None
         if value < 0:
             raise InvalidAnswers(f"{key} cannot be negative")
@@ -161,9 +182,9 @@ def _clean(a: dict) -> dict:
     if sum_insured <= 0:
         raise InvalidAnswers("sum_insured must be more than zero")
 
-    safety = a.get("safety_equipment") or []
-    if isinstance(safety, str):
-        safety = [safety]
+    safety = need("safety_equipment")
+    if not isinstance(safety, list):
+        raise InvalidAnswers("safety_equipment must be a list")
     safety = [str(s).strip().lower() for s in safety]
     unknown = [s for s in safety if s not in SAFETY]
     if unknown:
@@ -179,34 +200,16 @@ def _clean(a: dict) -> dict:
 
 # --- The rated questions ---------------------------------------------------
 
-def _staff_band(n: int) -> float:          # Q7
-    if n <= 4:
-        return 0.0
-    if n <= 14:
-        return 0.10
-    return 0.20                            # 15-29; 30+ is a referral
+# Lower bounds are inclusive. Beyond the last instant band the brief uses
+# a 30% loading for each oversized exposure, for the reviewer only.
+STAFF_BANDS = [(1, 0.0), (5, 0.10), (15, 0.20), (STAFF_REFER_FROM, 0.30)]
+REVENUE_BANDS = [(0, 0.0), (300_000, 0.10), (1_000_000, 0.20), (REVENUE_REFER_FROM, 0.30)]
+CLAIMS_BANDS = [(0, -0.05), (1, 0.15)]
+AGE_BANDS = [(0, 0.0), (10, 0.15), (BUILDING_OLD_FROM + 1, 0.30)]
 
 
-def _revenue_band(r: float) -> float:      # Q8
-    if r < 300_000:
-        return 0.0
-    if r < 1_000_000:
-        return 0.10
-    return 0.20                            # RM1m-3m; RM3m+ is a referral
-
-
-def _age_band(years: int) -> float:        # Q4
-    if years < 10:
-        return 0.0
-    if years <= 30:
-        return 0.15
-    return 0.30
-
-
-def _claims_adjustment(n: int) -> float:   # Q10
-    if n == 0:
-        return -0.05
-    return 0.15                            # one claim; two or more is a referral
+def _band(value, bands):
+    return next(pct for start, pct in reversed(bands) if value >= start)
 
 
 def factors_for(a: dict) -> list[Factor]:
@@ -218,17 +221,17 @@ def factors_for(a: dict) -> list[Factor]:
     if (pct := LOCATION[a["location"]]) != 0:
         out.append(Factor("LOCATION", f"Located in a {a['location'].replace('_', ' ')}", pct))
 
-    if (pct := _age_band(a["building_age_years"])) != 0:
+    if (pct := _band(a["building_age_years"], AGE_BANDS)) != 0:
         out.append(Factor("AGE", f"Building is {a['building_age_years']} years old", pct))
 
     if (pct := COOKING[a["cooking"]]) != 0:
         label = "Cooking with a deep fryer" if a["cooking"] == "deep_fryer" else "Cooking, no deep fryer"
         out.append(Factor("COOKING", label, pct))
 
-    if (pct := _staff_band(a["staff_count"])) != 0:
+    if (pct := _band(a["staff_count"], STAFF_BANDS)) != 0:
         out.append(Factor("STAFF", f"{a['staff_count']} staff", pct))
 
-    if (pct := _revenue_band(a["annual_revenue"])) != 0:
+    if (pct := _band(a["annual_revenue"], REVENUE_BANDS)) != 0:
         out.append(Factor("REVENUE", "Annual revenue band", pct))
 
     # Safety discounts, capped together. The cap is applied to the group so a
@@ -244,20 +247,20 @@ def factors_for(a: dict) -> list[Factor]:
             # sprinklers plus everything else came to -70% instead of -30%.
             out.append(Factor("SAFETY_CAP",
                               f"Safety discounts capped at {int(SAFETY_DISCOUNT_CAP * 100)}%",
-                              capped - raw))
+                              round(capped - raw, 10)))
 
-    pct = _claims_adjustment(a["claims_last_3_years"])
-    out.append(Factor("CLAIMS",
-                      "No claims in three years" if pct < 0 else "One claim in three years",
-                      pct))
+    claims = a["claims_last_3_years"]
+    label = {0: "No claims", 1: "One claim"}.get(claims, f"{claims} claims")
+    out.append(Factor("CLAIMS", f"{label} in three years", _band(claims, CLAIMS_BANDS)))
     return out
 
 
 def _totals(factors: list[Factor]) -> tuple[float, float]:
     """Increases and discounts, separately. They are kept apart because only
     the increases decide whether a case is too complicated to auto-price."""
-    increases = sum(f.percent for f in factors if f.percent > 0)
-    discounts = -sum(f.percent for f in factors if f.percent < 0)
+    # The cap reverses part of a discount. It is never a risk loading.
+    increases = sum(f.percent for f in factors if f.percent > 0 and f.code != "SAFETY_CAP")
+    discounts = -sum(f.percent for f in factors if f.percent < 0 or f.code == "SAFETY_CAP")
     return round(increases, 10), round(discounts, 10)
 
 
@@ -311,23 +314,18 @@ def assess(answers: dict) -> Assessment:
             discounts=discounts, needs_manual_rate=True,
         )
 
-    gross = a["sum_insured"] * base_rate
-    premium = gross * (1 + increases - discounts)
-
-    minimum_applied = premium < MIN_PREMIUM
-    if minimum_applied:
-        premium = MIN_PREMIUM
-    premium = round(premium, 2)
-
-    sst = round(premium * SST_RATE, 2)
-    total = round(premium + sst + STAMP_DUTY, 2)
+    gross = Decimal(str(a["sum_insured"])) * Decimal(str(base_rate))
+    raw = gross * (1 + Decimal(str(increases)) - Decimal(str(discounts)))
+    minimum_applied = raw < MIN_PREMIUM
+    premium = money(max(raw, MIN_PREMIUM))
+    sst, total = totals(premium)
 
     return Assessment(
         outcome="REFER" if referrals else "QUOTE",
         rule_version=RULE_VERSION,
         referrals=referrals, factors=factors,
         construction_class=construction_class, base_rate=base_rate,
-        sum_insured=a["sum_insured"], gross_premium=round(gross, 2),
+        sum_insured=a["sum_insured"], gross_premium=money(gross),
         increases=increases, discounts=discounts,
         premium=premium, minimum_applied=minimum_applied,
         sst=sst, stamp_duty=STAMP_DUTY, total_payable=total,

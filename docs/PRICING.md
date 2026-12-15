@@ -20,6 +20,13 @@ human decides instead.
 Class 1 is a published Malaysian example. **Classes 2 and 3 are ours** —
 ×1.25 and ×1.5 — because the tariff's own class tables are not public.
 
+## The ten questions
+
+Q1 records Café, Bakery or Restaurant and Q3 supplies the construction class.
+The other eight fields appear below. Equipment and stock value is the sum
+insured. An empty safety list means the customer explicitly chose none.
+These are illustrative demo assumptions. Flood cover is outside this model.
+
 ## The rated questions
 
 | | Question | Adjustments |
@@ -28,10 +35,10 @@ Class 1 is a published Malaysian example. **Classes 2 and 3 are ours** —
 | Q4 | Building age (wiring) | under 10 yrs 0% · 10–30 +15% · over 30 +30% |
 | Q5 | Cooking | none 0% · no fryer +10% · deep fryer +35% |
 | Q6 | Safety equipment | extinguisher −5% · alarm −5% · sprinklers −30% · hood suppression −10%, **capped together at −30%** |
-| Q7 | Staff | 1–4 0% · 5–14 +10% · 15–29 +20% |
-| Q8 | Yearly revenue | under RM300k 0% · RM300k–1m +10% · RM1m–3m +20% |
+| Q7 | Staff | 1–4 0% · 5–14 +10% · 15–29 +20% · 30 or more +30% for review |
+| Q8 | Yearly revenue | under RM300k 0% · RM300k–1m +10% · RM1m to below RM3m +20% · RM3m or more +30% for review |
 | Q9 | Sum insured | the amount the premium is calculated on |
-| Q10 | Claims, last 3 years | none −5% · one +15% |
+| Q10 | Claims, last 3 years | none −5% · one or more +15% |
 
 ## When a case goes to the underwriter
 
@@ -71,6 +78,13 @@ Adjustment runs **−30% to +100%** of the suggested price, inclusive. Below
 the tariff rate. The +100% ceiling is **ours**. Every change needs a reason
 from a fixed list and a note; a decline needs them too. Outside the limits is
 a decline or a senior referral, which is future work.
+
+The +30% review band replaces the previous +20% band for each oversized
+exposure. Safety discount cap corrections never count as extra loadings.
+The API expresses adjustments and individual rates as fractions. The dashboard
+shows percentages. Offers expire after 30 days. Acceptance is required to
+simulate buying an underwriter offer. The simulated premium is due 60 days
+after purchase.
 
 ## Worked examples
 

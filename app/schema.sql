@@ -51,3 +51,12 @@ create table if not exists quote_event (
 );
 
 create index if not exists idx_event_quote on quote_event (quote_id, id);
+
+-- The original quick demo remains readable. A full questionnaire has a
+-- separate immutable assessment so older records need no fabricated fields.
+create table if not exists tariff_case (
+    quote_id   integer primary key references quote (id),
+    answers    text not null,
+    assessment text not null,
+    decision   text
+);

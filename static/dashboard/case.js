@@ -6,7 +6,8 @@
   });
   const activity = {
     QUOTED: "Auto-quoted", REFERRED: "Referred for review", ACCEPT: "Accepted",
-    COUNTER: "Counteroffer made", DECLINE: "Declined", BOUND: "Purchase simulated",
+    ADJUST: "Price adjusted", CONDITIONS: "Conditions attached", ACCEPTED: "Offer accepted",
+    REJECTED: "Offer rejected", COUNTER: "Counteroffer made", DECLINE: "Declined", BOUND: "Purchase simulated",
   };
   let revision = 0;
 
@@ -74,12 +75,17 @@
     drawer.querySelector(".case-content").innerHTML = `
       ${notice ? `<p class="case-notice" role="status" tabindex="-1">${notice}</p>` : ""}
       <div class="case-meta"><strong>${esc(STATUS_LABEL[q.status])}</strong>Submitted ${when(q.created_at)}</div>
-      <div class="case-facts">${answersHtml(q)}</div>
+      ${q.answers ? tariffUI.answers(q, rules.tariff) :
+        `<div class="case-facts">${answersHtml(q)}<small>Four-question demo</small></div>`}
       ${reasons ? `<section class="case-reasons"><h3>Reason for review</h3>${reasons}</section>` : ""}
-      ${q.allowedActions.includes("decide") ? review(q, rules) : completed(q)}
+      ${q.answers ? tariffUI.calculation(q) + (q.allowedActions.includes("decide")
+        ? tariffUI.review(q, rules.tariff) : tariffUI.completed(q, when))
+        : q.allowedActions.includes("decide") ? review(q, rules) : completed(q)}
+      ${q.valid_until ? `<p>Valid until ${when(q.valid_until)}</p>` : ""}
+      ${q.premium_due_at ? `<p>Simulated premium due by ${when(q.premium_due_at)}</p>` : ""}
       ${historyHtml(q.events)}
-      <p class="case-version">Application rulebook ${esc(q.rule_version)}${q.allowedActions.includes("decide") && q.rule_version !== rules.rule_version
-        ? ` · Current guide ${esc(rules.rule_version)}` : ""}</p>`;
+      <p class="case-version">Application rulebook ${esc(q.rule_version)}${q.allowedActions.includes("decide") && q.rule_version !== (q.answers ? rules.tariff : rules).rule_version
+        ? ` · Current guide ${esc((q.answers ? rules.tariff : rules).rule_version)}` : ""}</p>`;
     if (notice) {
       drawer.scrollTop = 0;
       drawer.querySelector(".case-notice").focus({ preventScroll: true });
@@ -89,7 +95,7 @@
   window.openCase = async (id, rules, onRecord) => {
     const request = ++revision;
     const active = () => request === revision && drawer.open;
-    const path = "/api/quotes/" + encodeURIComponent(id);
+    const path = "/api/underwriter/quotes/" + encodeURIComponent(id);
     drawer.innerHTML = `<div class="case-bar">
       <h2 id="case-title">Application #${esc(id)}</h2>
       <button type="button" aria-label="Close application" autofocus>
@@ -117,6 +123,10 @@
 
     const form = drawer.querySelector("form");
     if (!form) return;
+    if (form.classList.contains("tariff-review")) {
+      tariffUI.bind(form, path, save);
+      return;
+    }
     const { action, note, price } = form.elements;
     const submit = form.querySelector("button");
     const errorText = form.querySelector(".case-error");
@@ -152,6 +162,13 @@
           return;
         }
       }
+      await save(body, update);
+    };
+
+    async function save(body, reset) {
+      const group = form.querySelector("fieldset");
+      const submit = form.querySelector("button");
+      const errorText = form.querySelector(".case-error");
       group.disabled = true;
       submit.textContent = "Saving decision…";
       errorText.textContent = "";
@@ -169,9 +186,9 @@
         onRecord(latest);
       } else if (active()) {
         group.disabled = false;
-        update();
+        reset();
         errorText.textContent = failed?.message || "Couldn’t confirm the decision. Check the application before retrying.";
       }
-    };
+    }
   };
 })();

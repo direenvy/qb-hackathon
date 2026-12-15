@@ -76,6 +76,47 @@ export default function App() {
     );
   }
 
+  if (tab === "customer") {
+    return (
+      <div className="quote-view">
+        <header>
+          <div className="wrap bar">
+            <button className="brand" onClick={() => go("landing")} aria-label="Café Cover home">
+              <img src="/static/landing/mark.svg" alt="" width="36" height="36" />
+              Café Cover
+            </button>
+            <nav aria-label="Customer">
+              <a href="/#formCard" aria-current="page">Get a quote</a>
+              <a href="/#reopen" aria-haspopup="dialog">My quotes</a>
+            </nav>
+            <button className="underwriter" onClick={() => go("underwriter")}>
+              Underwriter
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+            </button>
+            <div className="role">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c0-4 3.1-6 7.5-6s7.5 2 7.5 6" />
+              </svg>
+              <span>Customer<small>Demo workspace</small></span>
+            </div>
+          </div>
+        </header>
+        <main ref={main} tabIndex={-1} className="wrap">
+          <CustomerView
+            key={view.id ?? view.quote?.id ?? view.example?.id ?? "customer"}
+            openQuoteId={view.id}
+            initialQuote={view.quote}
+            initialExample={view.example}
+            onQuoteChange={quoteChanged}
+          />
+        </main>
+        <footer className="wrap">
+          Café Cover is a demo. Prices and purchases are simulated. No payment is taken.
+        </footer>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen">
       <header className="border-b border-[#dde0db] bg-paper">
@@ -109,16 +150,7 @@ export default function App() {
       </header>
 
       <main ref={main} tabIndex={-1} className="mx-auto max-w-[1200px] px-6 py-12 focus:outline-none">
-        {tab === "customer" && (
-          <CustomerView
-            key={view.id ?? view.quote?.id ?? view.example?.id ?? "customer"}
-            openQuoteId={view.id}
-            initialQuote={view.quote}
-            initialExample={view.example}
-            onQuoteChange={quoteChanged}
-          />
-        )}
-        {tab === "underwriter" && <UnderwriterView />}
+        <UnderwriterView />
       </main>
 
       <footer className="mx-auto max-w-[1200px] px-6 pb-16 text-sm text-slate">
