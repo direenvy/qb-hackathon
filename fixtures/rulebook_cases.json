@@ -1,0 +1,48 @@
+{
+  "rule_version": "2026-12-15.1",
+  "note": "Fictional demo rates. Read by tests/test_rulebook_cases.py and served by GET /api/demo-cases for the demo.",
+  "cases": [
+    {
+      "id": "concrete-fryer-3-staff",
+      "title": "Concrete, 3 staff, fryer, RM400k",
+      "answers": {"building_type": "concrete", "staff_count": 3, "has_fryer": true, "annual_revenue": 400000},
+      "expect": {"status": "QUOTED", "price": 720, "factors": ["BASE", "FRYER"]}
+    },
+    {
+      "id": "wood-fryer-3-staff",
+      "title": "Same, but wood instead of concrete",
+      "answers": {"building_type": "wood", "staff_count": 3, "has_fryer": true, "annual_revenue": 400000},
+      "expect": {"status": "REFERRED", "reasons": 1}
+    },
+    {
+      "id": "concrete-5-staff",
+      "title": "Concrete, 5 staff, no fryer, RM400k",
+      "answers": {"building_type": "concrete", "staff_count": 5, "has_fryer": false, "annual_revenue": 400000},
+      "expect": {"status": "QUOTED", "price": 600, "factors": ["BASE"]}
+    },
+    {
+      "id": "concrete-6-staff",
+      "title": "Concrete, 6 staff, no fryer, RM400k",
+      "answers": {"building_type": "concrete", "staff_count": 6, "has_fryer": false, "annual_revenue": 400000},
+      "expect": {"status": "QUOTED", "price": 680, "factors": ["BASE", "TEAM"]}
+    },
+    {
+      "id": "revenue-at-1m",
+      "title": "Concrete, 3 staff, no fryer, RM1,000,000",
+      "answers": {"building_type": "concrete", "staff_count": 3, "has_fryer": false, "annual_revenue": 1000000},
+      "expect": {"status": "QUOTED", "price": 600, "factors": ["BASE"]}
+    },
+    {
+      "id": "revenue-above-1m",
+      "title": "Concrete, 3 staff, no fryer, RM1,000,001",
+      "answers": {"building_type": "concrete", "staff_count": 3, "has_fryer": false, "annual_revenue": 1000001},
+      "expect": {"status": "REFERRED", "reasons": 1}
+    },
+    {
+      "id": "fryer-omitted",
+      "title": "Wood, fryer question left unanswered",
+      "answers": {"building_type": "wood", "staff_count": 3, "annual_revenue": 400000},
+      "expect": {"status": "ERROR", "field": "has_fryer"}
+    }
+  ]
+}

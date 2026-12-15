@@ -57,7 +57,12 @@ def test_the_underwriter_counters_and_the_customer_buys(client):
     assert offered["note"] == "Loaded for fire risk."
     assert offered["allowedActions"] == ["buy"]
 
-    bought = client.post(f"/api/quotes/{q['id']}/buy").json()
+    # The PRD: a different price must be accepted explicitly.
+    unaccepted = client.post(f"/api/quotes/{q['id']}/buy")
+    assert unaccepted.status_code == 409
+    assert client.post(f"/api/quotes/{q['id']}/buy", json={"accept_offer": False}).status_code == 409
+
+    bought = client.post(f"/api/quotes/{q['id']}/buy", json={"accept_offer": True}).json()
     assert bought["status"] == "BOUND"
 
 
@@ -144,7 +149,7 @@ def test_every_step_is_in_the_history(client):
     client.post(f"/api/quotes/{q['id']}/decide", json={
         "action": "counter", "price": 980, "note": "Fire risk.",
     })
-    client.post(f"/api/quotes/{q['id']}/buy")
+    client.post(f"/api/quotes/{q['id']}/buy", json={"accept_offer": True})
 
     events = client.get(f"/api/quotes/{q['id']}").json()["events"]
     assert [e["kind"] for e in events] == ["REFERRED", "COUNTER", "BOUND"]

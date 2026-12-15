@@ -6,12 +6,17 @@ import { api, money } from "./api.js";
 // back to read the underwriter's decision - which is half the product.
 const SAVED_QUOTE = "cafecover.quoteId";
 
+// has_fryer starts unanswered (null), never Yes or No: the rulebook needs an
+// explicit answer, and a default would price a wooden café that skipped it.
 const BLANK = {
   building_type: "brick",
   staff_count: 3,
-  has_fryer: true,
+  has_fryer: null,
   annual_revenue: 400000,
 };
+
+// A blank number box is unanswered, not zero. Leave it out so the API refuses.
+const num = (v) => (v === "" || v == null ? undefined : Number(v));
 
 export default function CustomerView() {
   const [answers, setAnswers] = useState(BLANK);
@@ -47,7 +52,12 @@ export default function CustomerView() {
 
   const submit = (e) => {
     e.preventDefault();
-    run(() => api.createQuote({ ...answers, annual_revenue: Number(answers.annual_revenue) }));
+    run(() => api.createQuote({
+      building_type: answers.building_type,
+      staff_count: num(answers.staff_count),
+      annual_revenue: num(answers.annual_revenue),
+      ...(answers.has_fryer === null ? {} : { has_fryer: answers.has_fryer }),
+    }));
   };
 
   return (
@@ -78,7 +88,7 @@ export default function CustomerView() {
             <input
               type="number" min="0" className="field mt-2"
               value={answers.staff_count}
-              onChange={(e) => set("staff_count", Number(e.target.value))}
+              onChange={(e) => set("staff_count", e.target.value)}
             />
           </label>
 
@@ -91,14 +101,21 @@ export default function CustomerView() {
             />
           </label>
 
-          <label className="flex items-center gap-3 pt-1">
-            <input
-              type="checkbox" className="h-5 w-5 accent-[#163300]"
-              checked={answers.has_fryer}
-              onChange={(e) => set("has_fryer", e.target.checked)}
-            />
-            <span className="text-[16px] text-charcoal">There is a deep fryer on the premises</span>
-          </label>
+          <fieldset className="pt-1">
+            <legend className="text-sm font-medium text-charcoal">Is there a deep fryer on the premises?</legend>
+            <div className="mt-2 flex gap-6">
+              {[["Yes", true], ["No", false]].map(([label, value]) => (
+                <label key={label} className="flex items-center gap-2">
+                  <input
+                    type="radio" name="has_fryer" className="h-5 w-5 accent-[#163300]"
+                    checked={answers.has_fryer === value}
+                    onChange={() => set("has_fryer", value)}
+                  />
+                  <span className="text-[16px] text-charcoal">{label}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
           <div className="flex items-center gap-6 pt-2">
             <button className="btn btn-primary" disabled={busy}>
@@ -140,13 +157,16 @@ export default function CustomerView() {
 function Result({ quote, onChange }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // An underwriter's price must be accepted explicitly before it can be bought.
+  const [accepted, setAccepted] = useState(false);
+  const offered = quote.status === "OFFERED";
 
   const referred = quote.status === "REFERRED";
   const canBuy = quote.allowedActions.includes("buy");
 
   async function buy() {
     setBusy(true); setError(null);
-    try { onChange(await api.buy(quote.id)); }
+    try { onChange(await api.buy(quote.id, offered && accepted)); }
     catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
@@ -226,8 +246,20 @@ function Result({ quote, onChange }) {
 
       {error && <p className="mt-5 text-alarm-red">{error}</p>}
 
+      {canBuy && offered && (
+        <label className="mt-7 flex items-center gap-3">
+          <input
+            type="checkbox" className="h-5 w-5 accent-[#163300]"
+            checked={accepted} onChange={(e) => setAccepted(e.target.checked)}
+          />
+          <span className="text-[16px] text-charcoal">
+            I accept the underwriter's price of {money(quote.payable_price)}
+          </span>
+        </label>
+      )}
+
       {canBuy && (
-        <button className="btn btn-primary mt-7" onClick={buy} disabled={busy}>
+        <button className="btn btn-primary mt-7" onClick={buy} disabled={busy || (offered && !accepted)}>
           {busy ? "Working…" : `Buy for ${money(quote.payable_price)}`}
         </button>
       )}

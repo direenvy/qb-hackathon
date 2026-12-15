@@ -3,6 +3,19 @@
 
 const TIMEOUT_MS = 15000;
 
+// Name the question, so "Field required" becomes something a customer can act on.
+const QUESTIONS = {
+  building_type: "the building type",
+  staff_count: "how many staff you have",
+  has_fryer: "whether there is a deep fryer",
+  annual_revenue: "your annual revenue",
+};
+function fieldError(e) {
+  const q = QUESTIONS[e.loc?.[e.loc.length - 1]];
+  if (!q) return e.msg;
+  return e.type === "missing" ? `Please tell us ${q}.` : `Please check ${q}: ${e.msg}.`;
+}
+
 async function call(path, options = {}) {
   let res;
   try {
@@ -23,7 +36,7 @@ async function call(path, options = {}) {
     const message =
       typeof d === "string" ? d
       : d?.message ? d.message
-      : Array.isArray(d) ? d.map((e) => e.msg).join("; ")
+      : Array.isArray(d) ? d.map(fieldError).join(" ")
       : res.statusText;
     const error = new Error(message);
     error.allowedActions = d?.allowedActions;
@@ -39,7 +52,9 @@ export const api = {
   referrals: () => call("/api/quotes?status=REFERRED"),
   decide: (id, body) =>
     call(`/api/quotes/${id}/decide`, { method: "POST", body: JSON.stringify(body) }),
-  buy: (id) => call(`/api/quotes/${id}/buy`, { method: "POST" }),
+  // acceptOffer must be true to buy at an underwriter's price (OFFERED).
+  buy: (id, acceptOffer = false) =>
+    call(`/api/quotes/${id}/buy`, { method: "POST", body: JSON.stringify({ accept_offer: acceptOffer }) }),
   rules: () => call("/api/rules"),
 };
 

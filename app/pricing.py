@@ -14,6 +14,7 @@ not derived from any loss data. They are plausible shapes, nothing more.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 # Bump this when a rule changes. Stored on every quote, so a price can always
@@ -62,25 +63,43 @@ def _clean(answers: dict) -> dict:
             f"building_type must be one of {', '.join(BUILDING_TYPES)}"
         )
 
+    raw_staff = answers.get("staff_count")
     try:
-        staff = int(answers["staff_count"])
-    except (KeyError, TypeError, ValueError):
+        staff = int(raw_staff)
+    except (TypeError, ValueError):
         raise InvalidAnswers("staff_count must be a whole number") from None
+    # int() would quietly turn 3.9 into 3 and True into 1.
+    if isinstance(raw_staff, bool) or (isinstance(raw_staff, float) and not raw_staff.is_integer()):
+        raise InvalidAnswers("staff_count must be a whole number")
     if staff < 0:
         raise InvalidAnswers("staff_count cannot be negative")
 
+    raw_revenue = answers.get("annual_revenue")
+    if isinstance(raw_revenue, bool) or raw_revenue is None or (isinstance(raw_revenue, str) and not raw_revenue.strip()):
+        raise InvalidAnswers("annual_revenue must be a number")
     try:
-        revenue = float(answers["annual_revenue"])
-    except (KeyError, TypeError, ValueError):
+        revenue = float(raw_revenue)
+    except (TypeError, ValueError):
         raise InvalidAnswers("annual_revenue must be a number") from None
+    if not math.isfinite(revenue):
+        # NaN compares false with everything, so it would slip past the RM1m
+        # review check and get a price.
+        raise InvalidAnswers("annual_revenue must be a number")
     if revenue < 0:
         raise InvalidAnswers("annual_revenue cannot be negative")
+
+    # The fryer must be answered explicitly. No default, and no bool() on
+    # whatever arrived: bool("no") is True and bool(None) is False, so either
+    # would price a café on an answer it never gave.
+    fryer = answers.get("has_fryer")
+    if not isinstance(fryer, bool):
+        raise InvalidAnswers("has_fryer must be answered Yes or No")
 
     return {
         "building_type": building,
         "staff_count": staff,
         "annual_revenue": revenue,
-        "has_fryer": bool(answers.get("has_fryer", False)),
+        "has_fryer": fryer,
     }
 
 

@@ -62,10 +62,19 @@ app.add_middleware(
 # --- request bodies -------------------------------------------------------
 
 class Answers(BaseModel):
+    # Every question is required and none has a default. A default here would
+    # quietly answer for the customer: a wooden café that skipped the fryer
+    # question would be priced as fryer-free instead of going to review.
     building_type: str
     staff_count: int = Field(ge=0)
-    has_fryer: bool = False
+    has_fryer: bool
     annual_revenue: float = Field(ge=0)
+
+
+class Purchase(BaseModel):
+    # An underwriter's price is not the price the customer asked for, so the
+    # PRD requires them to accept it explicitly. Not needed for an auto-quote.
+    accept_offer: bool = False
 
 
 class Decision(BaseModel):
@@ -194,8 +203,9 @@ def decide(quote_id: int, payload: Decision) -> dict:
 
 
 @app.post("/api/quotes/{quote_id}/buy")
-def buy(quote_id: int) -> dict:
+def buy(quote_id: int, payload: Purchase | None = None) -> dict:
     """SIMULATED. Records intent; no payment is taken and none is integrated."""
+    payload = payload or Purchase()
     with db.session() as conn:
         row = _load(conn, quote_id)
         if row["status"] not in BUYABLE:
@@ -203,6 +213,12 @@ def buy(quote_id: int) -> dict:
                 row["status"],
                 "A quote can only be bought while it has a valid offer, and "
                 f"this one is {row['status']}",
+            )
+        if row["status"] == "OFFERED" and not payload.accept_offer:
+            raise _conflict(
+                row["status"],
+                "This price was set by an underwriter: accept it explicitly "
+                "(accept_offer: true) before buying",
             )
 
         price = row["final_price"] if row["final_price"] is not None else row["quoted_price"]
@@ -264,6 +280,16 @@ def rules() -> dict:
         "revenue_referral_above": pricing.REVENUE_REFERRAL_ABOVE,
         "disclaimer": "Fictional demo rates. Not Chubb rates, not actuarial.",
     }
+
+
+DEMO_CASES_FILE = Path(__file__).resolve().parent.parent / "fixtures" / "rulebook_cases.json"
+
+
+@app.get("/api/demo-cases")
+def demo_cases() -> dict:
+    """The rulebook test cases, served as-is so the demo can use exactly what
+    tests/test_rulebook_cases.py proves."""
+    return json.loads(DEMO_CASES_FILE.read_text())
 
 
 @app.get("/api/health")
