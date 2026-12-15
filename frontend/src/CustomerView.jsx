@@ -59,6 +59,8 @@ export default function CustomerView() {
           your café needs a human eye.
         </p>
 
+        <Describe onFilled={(filled) => setAnswers((a) => ({ ...a, ...filled }))} />
+
         <form onSubmit={submit} className="mt-8 space-y-5">
           <label className="block">
             <span className="text-sm font-medium text-charcoal">Building type</span>
@@ -238,6 +240,71 @@ function Result({ quote, onChange }) {
             We cannot offer cover for this café. {quote.note}
           </p>
         </div>
+      )}
+    </div>
+  );
+}
+
+
+/* The one place a model touches this product. It fills the form in; it does
+   not price anything and does not decide anything. Every field it suggests is
+   visible and editable before the customer submits, and if it fails the form
+   still works exactly as it did before. */
+function Describe({ onFilled }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+
+  async function run() {
+    setBusy(true);
+    setResult(null);
+    try {
+      const out = await api.extract(text);
+      onFilled(out.answers);
+      setResult(out);
+    } catch (err) {
+      setResult({ answers: {}, missing: [], note: err.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const filledCount = result ? Object.keys(result.answers).length : 0;
+
+  return (
+    <div className="mt-8 rounded-[10px] bg-linen-mist p-6">
+      <p className="text-sm font-semibold text-forest-ink">
+        In a hurry? Describe your café instead
+      </p>
+      <textarea
+        rows={2}
+        className="field mt-3"
+        placeholder="A small bakery in a brick shophouse, three staff, we have a deep fryer, about RM400k a year."
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="mt-3 flex items-center gap-4">
+        <button
+          type="button"
+          className="btn btn-outline"
+          disabled={busy || !text.trim()}
+          onClick={run}
+        >
+          {busy ? "Reading…" : "Fill the form for me"}
+        </button>
+        <span className="text-sm text-slate">
+          We fill it in. You check it. The price comes from the rules, not the AI.
+        </span>
+      </div>
+
+      {result && (
+        <p className="mt-4 text-sm text-charcoal">
+          {filledCount > 0
+            ? `Filled in ${filledCount} of 4 — please check them below${
+                result.missing.length ? `, and add ${result.missing.length} we could not find` : ""
+              }.`
+            : result.note || "We could not read that. Please fill the form in yourself."}
+        </p>
       )}
     </div>
   );

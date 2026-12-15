@@ -41,6 +41,8 @@ export const api = {
     call(`/api/quotes/${id}/decide`, { method: "POST", body: JSON.stringify(body) }),
   buy: (id) => call(`/api/quotes/${id}/buy`, { method: "POST" }),
   rules: () => call("/api/rules"),
+  extract: (text) =>
+    call("/api/extract", { method: "POST", body: JSON.stringify({ text }) }),
 };
 
 export const money = (n) =>

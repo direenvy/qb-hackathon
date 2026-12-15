@@ -28,7 +28,10 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import db, pricing
+from . import db, env, extract, pricing
+
+# Before anything reads a key.
+env.load()
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -249,6 +252,31 @@ def get_quote(quote_id: int) -> dict:
             ).fetchall()
         ]
         return quote
+
+
+class Description(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+@app.post("/api/extract")
+def extract_from_text(payload: Description) -> dict:
+    """Fill the questionnaire from free text. The ONLY endpoint that calls a
+    model, and it writes nothing: it hands back answers for the customer to
+    check. Pricing and referral never see the model's output directly - they
+    see what the human submitted afterwards.
+
+    A failure here is not an error for the customer: they fill the form in
+    themselves, which is what they would have done anyway. So a model that is
+    down degrades to "the shortcut didn't work", never to a broken page.
+    """
+    try:
+        return extract.extract_answers(payload.text)
+    except BaseException as exc:  # noqa: BLE001
+        return {
+            "answers": {}, "missing": list(extract.FIELDS), "model": None,
+            "note": f"Could not read that automatically ({type(exc).__name__}). "
+                    "Please fill the form in yourself.",
+        }
 
 
 @app.get("/api/rules")

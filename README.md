@@ -34,7 +34,7 @@ they didn't need to be in.
 
 ### Bonus (only once the core is solid)
 - [x] "Why this price?" — the stored factor breakdown, not a recomputation
-- [ ] AI fills the questionnaire from free text — scaffolded, not wired up
+- [x] AI fills the questionnaire from free text — it fills, a human checks, the rules price
 - [ ] Basic and Premium cover side by side
 
 ## Demo
@@ -71,8 +71,10 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:5173>. No API key is needed: nothing in the quote path
-calls a model.
+Open <http://localhost:5173>. **No API key is needed.** Nothing in the quote
+path calls a model. The optional "describe your café" box uses one — set
+`GEMINI_API_KEY` in `.env` and install `requirements-ai.txt` — and without it
+that box reports that it is unavailable while everything else works.
 
 ### Test
 ```bash
@@ -136,9 +138,13 @@ be explained after the rates change this afternoon.
 - **Not load tested**, and SQLite takes one writer at a time, so this is a
   pilot shape rather than a production one.
 
-**Next:** real auth, the AI free-text form-fill (the layer is in `app/llm.py`,
-deliberately not wired into pricing), and measuring the quoted-vs-final gap
-over real cases.
+**The AI is a typing shortcut, not a decision-maker.** `POST /api/extract` is
+the only endpoint that calls a model. It fills the questionnaire from free
+text, writes nothing, and the customer sees and can change every field before
+the rules price it. It never sets a price and never decides a referral. With
+no key the box simply does nothing and the form works as before.
+
+**Next:** real auth, and measuring the quoted-vs-final gap over real cases.
 
 ## Repository guide
 

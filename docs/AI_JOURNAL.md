@@ -90,7 +90,37 @@ still passed, because the tests never switch tabs.
 **Fixed** by keeping the quote id in `localStorage`. Verified by reloading the
 page and watching quote #3 come back.
 
-### 7 — Two things we declined
+### 7 — Where we let the model in, and where we did not
+**Built last, on purpose.** `POST /api/extract` takes "a small bakery in a
+brick shophouse, three of us, we have a deep fryer, about RM400k a year" and
+fills the four fields. It writes nothing, and the customer sees and can edit
+every field before the rules run.
+**The rule we enforced:** the model may fill the form; it may not set a price
+or decide a referral. Two tests assert it — one that the endpoint creates no
+quote, one that a provider failure degrades to "fill it in yourself" rather
+than an error.
+**Challenged the prompt:** the first version invented plausible values for
+anything it was not told. We rewrote it to omit rather than guess, and
+verified live: *"a little coffee place with a few staff"* now returns an empty
+answer set with all four fields listed as missing. A confident wrong value the
+customer might not check is worse than a blank one they will.
+
+### 8 — Our own fix broke the test suite
+Adding a `.env` loader so `uvicorn` would see the key meant importing the app
+injected a real API key into every test. The suite went from 2 seconds to 42
+and started making live calls — billable, and dependent on whose laptop it ran
+on. **Caught by watching the clock on a test run**, not by reading the diff.
+Fixed with an explicit `APP_SKIP_DOTENV` that the test config sets, and the
+reason is written into both files.
+
+### 9 — A test we changed rather than the code
+`parse_extraction` digs the object out of `[{...}]`, which a model sometimes
+returns. The test originally asserted it should refuse. We decided unwrapping
+is the better behaviour — a human checks every field anyway — so the test
+changed and its docstring says so. The triage parser makes the same choice,
+deliberately.
+
+### 10 — Two things we declined
 - **Structured-output mode** for the AI layer. The model offered it. It means
   a provider-specific schema and a code path the parser's tests do not cover,
   for an output we already parse defensively. Not worth it in three hours.

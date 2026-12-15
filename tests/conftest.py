@@ -14,6 +14,11 @@ import pytest
 _TMP = Path(tempfile.mkdtemp(prefix="triage-tests-"))
 os.environ["DB_PATH"] = str(_TMP / "test.db")
 
+# Importing the app loads .env. Not here: a developer with a real key in that
+# file would otherwise run the whole suite against a live provider without
+# meaning to. Found exactly that way - the suite went from 2s to 42s.
+os.environ["APP_SKIP_DOTENV"] = "1"
+
 # No test may reach a real provider. Clearing every key means the suite runs
 # the stub, costs nothing, needs no network, and gives the same result on a
 # machine that happens to have a key exported.

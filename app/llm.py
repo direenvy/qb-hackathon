@@ -264,7 +264,10 @@ def _stub(body: str) -> Triage:
     )
 
 
-def _claude(body: str, model: str) -> Triage:
+def _claude_raw(prompt: str, model: str) -> str:
+    """One call, text in and text out. Shared by anything that needs the
+    model - triage here, and the questionnaire extraction in extract.py - so
+    there is one place that knows how to talk to this provider."""
     # Imported here, not at module scope, so the app still starts when only
     # the other provider's package is installed.
     from anthropic import Anthropic
@@ -274,31 +277,40 @@ def _claude(body: str, model: str) -> Triage:
         model=model,
         max_tokens=1024,
         timeout=timeout_seconds(),
-        system=SYSTEM_PROMPT.format(categories=", ".join(CATEGORIES)),
-        messages=[{"role": "user", "content": body}],
+        messages=[{"role": "user", "content": prompt}],
     )
-    text = "".join(
+    return "".join(
         block.text for block in message.content
         if getattr(block, "type", None) == "text"
     )
-    return parse_response(text, model)
 
 
-def _gemini(body: str, model: str) -> Triage:
-    """Gemini has no separate system-prompt field on this call, so the
-    instructions are prepended to the input."""
+def _claude(body: str, model: str) -> Triage:
+    prompt = (SYSTEM_PROMPT.format(categories=", ".join(CATEGORIES))
+              + "\n\nThe item:\n" + body)
+    return parse_response(_claude_raw(prompt, model), model)
+
+
+def _gemini_raw(prompt: str, model: str) -> str:
+    """One call, text in and text out. Gemini has no separate system-prompt
+    field here, so instructions go in the input."""
     from google import genai
 
     client = genai.Client(api_key=_key("GEMINI_API_KEY"))
     interaction = client.interactions.create(
         model=model,
-        input=(SYSTEM_PROMPT.format(categories=", ".join(CATEGORIES))
-               + "\n\nThe item:\n" + body),
+        input=prompt,
         timeout=timeout_seconds(),
     )
-    # output_text is Optional[str] in the SDK - parse_response handles None,
-    # which beats an AttributeError in front of a judge.
-    return parse_response(interaction.output_text, model)
+    # output_text is Optional[str] in the SDK, so normalise it here rather
+    # than letting an AttributeError reach a caller.
+    return interaction.output_text or ""
+
+
+def _gemini(body: str, model: str) -> Triage:
+    prompt = (SYSTEM_PROMPT.format(categories=", ".join(CATEGORIES))
+              + "\n\nThe item:\n" + body)
+    return parse_response(_gemini_raw(prompt, model), model)
 
 
 def classify_and_draft(body: str) -> Triage:
